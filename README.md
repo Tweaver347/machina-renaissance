@@ -18,14 +18,19 @@ prototype**: Il Leone (da Vinci's Automaton) against a training dummy, with plac
 
 | Mouse and keyboard | Gamepad | Action |
 |---|---|---|
-| Mouse flick or arrow keys | D-pad or right stick | Change stance (left, top, right) |
+| Tab or middle click | Right stick click | Lock on / release (attacking or blocking also locks on) |
+| Mouse (free) | Right stick (free) | Look around while not locked on; WASD runs relative to the camera |
+| Hold Left Alt (locked) | | Look around without changing stance |
+| Scroll wheel | | Zoom the camera |
+| Mouse flick or arrow keys (locked) | D-pad or right stick (locked) | Change stance (left, top, right) |
 | Left click | Right bumper | Light attack |
 | Hold left click | Right trigger | Heavy attack |
 | Right click (hold) | Left bumper | Block. Tap just before impact to parry |
 | Q | B | Cancel a heavy early (feint) |
 | Space + A / D / S | A + left stick | Dodge left / right / back |
 | W + Space | A + stick forward | Dash forward |
-| WASD | Left stick | Move (always locked on to the dummy) |
+| WASD | Left stick | Move (strafe around the dummy while locked on) |
+| F2 | | Parry timing cue on or off |
 | 1 / 2 / 3 | | Dummy mode: Passive, Blocker, Attacker |
 | R | | Reset both fighters |
 | F1 | | Show or hide the controls panel |

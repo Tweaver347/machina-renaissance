@@ -16,7 +16,10 @@ namespace Machina.Game
         public DummyMode StartMode = DummyMode.Attacker;
 
         [Header("Movement (placeholder values)")]
-        public float WalkSpeed = 3f;           // locked-on walk; addendum's 5 m/s is unlocked run
+        public float WalkSpeed = 3f;           // locked-on walk
+        public float RunSpeed = 5f;            // addendum: unlocked run
+        public float LockOnRange = 15f;        // how far away an enemy can be locked on to
+        public float LockedPlayerOpacity = 0.4f;
         public float MinDistance = 1.3f;
         public float StartDistance = 2.2f;
         public float DodgeDistance = 2f;
@@ -32,6 +35,7 @@ namespace Machina.Game
         readonly PlayerInputReader input = new PlayerInputReader();
         Camera cam;
         CombatCamera combatCam;
+        bool lockedOn;                         // start free so the arena can be looked around
         readonly GuardReticle reticle = new GuardReticle();
 
         float accumulator;
@@ -130,8 +134,10 @@ namespace Machina.Game
 
         void Update()
         {
+            input.LockedOn = lockedOn;
             input.Poll(Time.deltaTime);
             HandleTrainingKeys();
+            HandleLockOn();
 
             accumulator += Mathf.Min(Time.deltaTime, 0.25f);
             while (accumulator >= Step)
@@ -153,6 +159,29 @@ namespace Machina.Game
             FaceEachOther();
         }
 
+        /// <summary>
+        /// Lock-on: toggled by Tab / middle click / right stick click. Attacking or blocking while
+        /// free also locks on when the enemy is in range, so a fight never starts unreadable.
+        /// </summary>
+        void HandleLockOn()
+        {
+            bool inRange = Vector3.Distance(playerView.transform.position, dummyView.transform.position) <= LockOnRange;
+            bool want = lockedOn;
+            if (input.LockTogglePressed) { input.LockTogglePressed = false; want = !lockedOn && inRange; }
+            if (!lockedOn && inRange && (input.BlockHeld || PlayerInputReader.AnyMouseClick() && Cursor.lockState == CursorLockMode.Locked))
+                want = true;
+            if (!inRange) want = false;
+
+            if (want != lockedOn)
+            {
+                lockedOn = want;
+                input.LockedOn = lockedOn;
+                Log(lockedOn ? "Locked on: " + dummy.Name : "Lock-on released", Color.white);
+            }
+            combatCam.LockedOn = lockedOn;
+            playerView.SetOpacity(lockedOn ? LockedPlayerOpacity : 1f);
+        }
+
         void MovePlayer()
         {
             var p = playerView.transform;
@@ -168,17 +197,19 @@ namespace Machina.Game
                 return;
             }
 
+            float baseSpeed = lockedOn ? WalkSpeed : RunSpeed;
             float speed;
             switch (player.State)
             {
-                case FighterState.Idle: speed = player.BlockHeld ? WalkSpeed * 0.6f : WalkSpeed; break;
+                case FighterState.Idle: speed = player.BlockHeld ? baseSpeed * 0.6f : baseSpeed; break;
                 case FighterState.Windup:
-                case FighterState.Recovery: speed = WalkSpeed * 0.3f; break;
+                case FighterState.Recovery: speed = baseSpeed * 0.3f; break;
                 default: speed = 0f; break;
             }
 
+            // Locked: move relative to the target. Free: relative to the camera, facing the run.
             Vector3 toTarget = target - p.position; toTarget.y = 0;
-            Vector3 fwd = toTarget.normalized;
+            Vector3 fwd = lockedOn ? toTarget.normalized : Quaternion.Euler(0f, combatCam.Heading, 0f) * Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 move = (right * input.Move.x + fwd * input.Move.y);
             if (move.sqrMagnitude > 1f) move.Normalize();
@@ -188,6 +219,8 @@ namespace Machina.Game
             Vector3 offset = next - target; offset.y = 0;
             if (offset.magnitude < MinDistance) next = target + offset.normalized * MinDistance;
             if (next.magnitude > 9.5f) next = next.normalized * 9.5f;
+            if (!lockedOn && move.sqrMagnitude > 0.01f)
+                p.rotation = Quaternion.Slerp(p.rotation, Quaternion.LookRotation(move), 1f - Mathf.Exp(-12f * Step));
             p.position = next;
         }
 
@@ -229,7 +262,7 @@ namespace Machina.Game
             Vector3 a = playerView.transform.position, b = dummyView.transform.position;
             Vector3 d = b - a; d.y = 0;
             if (d.sqrMagnitude < 0.0001f) return;
-            playerView.transform.rotation = Quaternion.LookRotation(d);
+            if (lockedOn) playerView.transform.rotation = Quaternion.LookRotation(d);
             dummyView.transform.rotation = Quaternion.LookRotation(-d);
         }
 
@@ -392,7 +425,10 @@ namespace Machina.Game
             Bar(new Rect(Screen.width / 2 - 200, 20, 400, 18), dummy.Health / (float)Config.MaxHealth, new Color(0.8f, 0.15f, 0.15f), "Training Dummy (" + dummyBrain.Mode + ")  " + dummy.Health);
 
             // Guard reticle on the locked-on opponent: both guards and every attack in flight
-            reticle.Draw(cam, player, dummy, dummyView.transform.position + Vector3.up * 1.35f, duel.Frame, Config, big);
+            if (lockedOn)
+                reticle.Draw(cam, player, dummy, dummyView.transform.position + Vector3.up * 1.35f, duel.Frame, Config, big);
+            else
+                LockHint(dummyView.transform.position + Vector3.up * 2.6f);
 
             // Prompts
             if (player.CounterReady(duel.Frame))
@@ -420,11 +456,11 @@ namespace Machina.Game
             if (showHelp)
             {
                 GUI.color = new Color(0, 0, 0, 0.6f);
-                GUI.DrawTexture(new Rect(14, 14, 420, 430), white);
+                GUI.DrawTexture(new Rect(14, 14, 450, 500), white);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(24, 20, 410, 430),
+                GUI.Label(new Rect(24, 20, 440, 500),
                     "<b>Machina Renaissance - Il Leone training</b>\n" +
-                    "Mouse flick / arrows: change stance (left, top, right)\n" +
+                    "Mouse flick / arrows: change stance (when locked on)\n" +
                     "Left click: light   Hold left click: heavy\n" +
                     "Right click (hold): block   Tap just before impact: parry\n" +
                     "Q: cancel a heavy early (feint)\n" +
@@ -432,7 +468,10 @@ namespace Machina.Game
                     "W + Space: dash forward   WASD: move (locked on)\n" +
                     "After a parry, dodge toward the attack: counter\n" +
                     "Combo: Light, Light, Heavy (LLH) +50% if all land\n\n" +
-                    "Hold middle mouse / Alt: free look   Scroll: zoom\n\n" +
+                    "<b>Camera</b>  Tab / middle click: lock on or off\n" +
+                    "Free: mouse looks around, WASD runs. Attack or block locks on\n" +
+                    "Locked: mouse sets stance, hold Alt to look around\n" +
+                    "Scroll: zoom\n\n" +
                     "<b>Reading the reticle</b>\n" +
                     "White arc: your guard (blue while blocking)\n" +
                     "Red chevron closing in: incoming attack, touches on impact\n" +
@@ -444,6 +483,23 @@ namespace Machina.Game
                     "1 Passive  2 Blocker  3 Attacker   R reset\n" +
                     "F1 hide help   Esc free the mouse", small);
             }
+        }
+
+        /// <summary>Unlocked: a small diamond over the enemy, red while it is attacking.</summary>
+        void LockHint(Vector3 world)
+        {
+            Vector3 sp = cam.WorldToScreenPoint(world);
+            if (sp.z < 0) return;
+            bool inRange = Vector3.Distance(playerView.transform.position, dummyView.transform.position) <= LockOnRange;
+            Vector2 c = new Vector2(sp.x, Screen.height - sp.y);
+            float s = 14f * Screen.height / 1080f;
+            var m = GUI.matrix;
+            GUIUtility.RotateAroundPivot(45f, c);
+            GUI.color = dummy.State == FighterState.Windup ? new Color(1f, 0.2f, 0.15f, 0.95f) : new Color(1f, 1f, 1f, inRange ? 0.85f : 0.35f);
+            GUI.DrawTexture(new Rect(c.x - s / 2f, c.y - s / 2f, s, s), white);
+            GUI.matrix = m;
+            GUI.color = Color.white;
+            if (inRange) GUI.Label(new Rect(c.x - 100f, c.y + s, 200f, 22f), "<color=#ffffffcc>Tab: lock on</color>", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter });
         }
 
         string ChainText()
