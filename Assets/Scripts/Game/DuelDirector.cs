@@ -16,9 +16,17 @@ namespace Machina.Game
         public DummyMode StartMode = DummyMode.Attacker;
 
         [Header("Movement (placeholder values)")]
-        public float WalkSpeed = 1.6f;         // locked-on guarded strafe: slow and deliberate
-        public float RunSpeed = 5f;            // addendum: unlocked run
-        public float SprintSpeed = 8f;         // unlocked, holding Left Shift / left stick click
+        public float WalkSpeed = 1.2f;         // locked-on guarded strafe: slow and deliberate
+        public float RunSpeed = 3.6f;          // unlocked run (a heavy automaton, not a sprinter)
+        public float SprintSpeed = 5.5f;       // unlocked, holding Left Shift / left stick click
+
+        [Header("Weight (these are clockwork mechs)")]
+        public float Acceleration = 4.5f;      // m/s² to get the bulk moving
+        public float SprintAcceleration = 2.5f;// sprint builds up slowly
+        public float Deceleration = 7f;        // m/s² to plant and stop
+        public float TurnSpeed = 220f;         // degrees per second when not locked on
+        public float SprintTurnSpeed = 110f;   // wide, committed turns at a sprint
+        Vector3 moveVelocity;
         public float LockOnRange = 15f;        // how far away an enemy can be locked on to
         public float LockedPlayerOpacity = 0.4f;
         public float MinDistance = 1.3f;
@@ -196,6 +204,7 @@ namespace Machina.Game
                 t = 1f - (1f - t) * (1f - t); // ease out
                 p.position = Vector3.Lerp(dodgeFrom, dodgeTo, t);
                 if (dodgeFrame >= dodgeFrames) dodgeFrame = -1;
+                moveVelocity = Vector3.zero;
                 return;
             }
 
@@ -215,14 +224,22 @@ namespace Machina.Game
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 move = (right * input.Move.x + fwd * input.Move.y);
             if (move.sqrMagnitude > 1f) move.Normalize();
-            Vector3 next = p.position + move * speed * Step;
+
+            // Momentum: the body takes time to get going and to stop, so movement reads as heavy.
+            bool sprinting = !lockedOn && input.SprintHeld && move.sqrMagnitude > 0.01f;
+            Vector3 targetVelocity = move * speed;
+            float accel = targetVelocity.sqrMagnitude > moveVelocity.sqrMagnitude
+                ? (sprinting ? SprintAcceleration : Acceleration)
+                : Deceleration;
+            moveVelocity = Vector3.MoveTowards(moveVelocity, targetVelocity, accel * Step);
+            Vector3 next = p.position + moveVelocity * Step;
 
             // Keep a minimum gap and stay inside the arena.
             Vector3 offset = next - target; offset.y = 0;
             if (offset.magnitude < MinDistance) next = target + offset.normalized * MinDistance;
             if (next.magnitude > 9.5f) next = next.normalized * 9.5f;
             if (!lockedOn && move.sqrMagnitude > 0.01f)
-                p.rotation = Quaternion.Slerp(p.rotation, Quaternion.LookRotation(move), 1f - Mathf.Exp(-12f * Step));
+                p.rotation = Quaternion.RotateTowards(p.rotation, Quaternion.LookRotation(move), (sprinting ? SprintTurnSpeed : TurnSpeed) * Step);
             p.position = next;
         }
 

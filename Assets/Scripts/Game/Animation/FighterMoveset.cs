@@ -87,6 +87,8 @@ namespace Machina.Game
         public float FreeWalkSpeed = 1.5f;
         public float FreeRunSpeed = 5f;
         public float FreeSprintSpeed = 8f;
+        [Tooltip("Below 1 plays footsteps slower than the ground speed implies: longer, heavier strides.")]
+        public float StrideRate = 1f;
 
         [Header("Locked-on footwork (legs only, under the guard)")]
         public Move WalkForward = new Move();
