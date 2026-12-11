@@ -48,6 +48,14 @@ namespace Machina.EditorTools
             }
         }
 
+        /// <summary>Textures extracted from the models: Meshy names its normal maps "*_normal".</summary>
+        void OnPreprocessTexture()
+        {
+            if (!assetPath.StartsWith("Assets/Art/") || !assetPath.Contains("/Textures/") || !assetImporter.importSettingsMissing) return;
+            if (Path.GetFileNameWithoutExtension(assetPath).EndsWith("_normal"))
+                ((TextureImporter)assetImporter).textureType = TextureImporterType.NormalMap;
+        }
+
         void OnPreprocessAnimation()
         {
             if (!IsFighterArt(assetPath) || !IsClipFile(assetPath) || !assetImporter.importSettingsMissing) return;
@@ -59,6 +67,41 @@ namespace Machina.EditorTools
             var clips = new List<ModelImporterClipAnimation> { Configure(defaults[0], clipName, false) };
             if (Mirrored.Contains(clipName)) clips.Add(Configure(defaults[0], clipName + "_Mirror", true));
             mi.clipAnimations = clips.ToArray();
+        }
+
+        /// <summary>
+        /// Meshy embeds its textures in the FBX, and Unity leaves embedded textures out of the
+        /// imported materials (they come in plain white) until they are extracted. The first time
+        /// a model under Assets/Art imports, extract them to a Textures folder beside it; the
+        /// re-import that follows finds them there by name and hooks them into the materials.
+        /// </summary>
+        static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
+        {
+            foreach (var path in imported)
+            {
+                if (!path.StartsWith("Assets/Art/") || !path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase) || IsClipFile(path)) continue;
+                string dir = Path.GetDirectoryName(path).Replace('\\', '/') + "/Textures";
+                if (AssetDatabase.IsValidFolder(dir)) continue;
+                string model = path;
+                EditorApplication.delayCall += () => ExtractTextures(model, dir);
+            }
+        }
+
+        static void ExtractTextures(string model, string dir)
+        {
+            if (AssetDatabase.IsValidFolder(dir)) return;
+            var mi = AssetImporter.GetAtPath(model) as ModelImporter;
+            if (mi == null) return;
+            string parent = Path.GetDirectoryName(dir).Replace('\\', '/');
+            AssetDatabase.CreateFolder(parent, "Textures");
+            if (!mi.ExtractTextures(dir))
+            {
+                Debug.LogWarning("No embedded textures to extract from " + model);
+                return;
+            }
+            AssetDatabase.Refresh();
+            AssetDatabase.ImportAsset(model, ImportAssetOptions.ForceUpdate);
+            Debug.Log("Extracted the embedded textures of " + model + " to " + dir);
         }
 
         static ModelImporterClipAnimation Configure(ModelImporterClipAnimation source, string name, bool mirror)

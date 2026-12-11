@@ -12,6 +12,7 @@ All character art is original and was generated with Meshy (text to 3D, auto-rig
 ## How it plays in Unity
 
 - `Assets/Editor/FighterArtImporter.cs` sets every file under `Assets/Art/Characters` to **Humanoid** on first import, so clips made on Il Leone's rig retarget to any fighter. Root motion is ignored: the combat code places the fighters.
+- Meshy embeds its textures in the FBX, which Unity does not wire into the materials on its own. The same importer extracts them once to a `Textures` folder beside each model (`*_normal` files become normal maps) and re-imports the model so the materials pick them up. The extracted textures are committed; delete a `Textures` folder to extract again.
 - `Assets/Editor/FighterAssetBuilder.cs` builds `Assets/Resources/Fighters/IlLeone.asset` and `TrainingAutomaton.asset` (a `FighterMoveset`) the first time the project opens. Rebuild with **Machina > Build Fighter Assets**. Rebuilding resets any hand tuning.
 - `FighterView` uses the moveset when it exists and falls back to the primitive placeholders when it does not.
 - `FighterAnimator` has no Animator Controller. Each frame it picks a clip and a time from the Fighter's state, frame in state, attack and stance. Attacks hit their `Impact` point exactly on the combat core's impact frame, and a rollback re-sim lands on the same pose.
