@@ -1,0 +1,127 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Machina.Game;
+using UnityEditor;
+using UnityEngine;
+
+namespace Machina.EditorTools
+{
+    /// <summary>
+    /// Creates the FighterMoveset assets that FighterView loads from Resources/Fighters. Runs by
+    /// itself the first time the project opens with the art present; Machina > Build Fighter
+    /// Assets rebuilds them (and resets any hand tuning in them).
+    /// </summary>
+    [InitializeOnLoad]
+    public static class FighterAssetBuilder
+    {
+        const string OutDir = "Assets/Resources/Fighters";
+        const string ClipDir = "Assets/Art/Characters/IlLeone/Animations";
+        const string LeoneModel = "Assets/Art/Characters/IlLeone/IlLeone.fbx";
+        const string DummyModel = "Assets/Art/Characters/TrainingAutomaton/TrainingAutomaton.fbx";
+        const string Sword = "Assets/Art/Props/LeoneSword.fbx";
+
+        static FighterAssetBuilder()
+        {
+            EditorApplication.delayCall += () =>
+            {
+                if (File.Exists(LeoneModel) && !File.Exists(OutDir + "/IlLeone.asset")) Build();
+            };
+        }
+
+        [MenuItem("Machina/Build Fighter Assets")]
+        public static void Build()
+        {
+            var clips = LoadClips();
+            if (clips.Count == 0)
+            {
+                Debug.LogWarning("No fighter clips found in " + ClipDir + ". Let the FBX files finish importing, then run Machina > Build Fighter Assets.");
+                return;
+            }
+            if (!AssetDatabase.IsValidFolder("Assets/Resources")) AssetDatabase.CreateFolder("Assets", "Resources");
+            if (!AssetDatabase.IsValidFolder(OutDir)) AssetDatabase.CreateFolder("Assets/Resources", "Fighters");
+
+            var sword = AssetDatabase.LoadAssetAtPath<GameObject>(Sword);
+            Save(Make(clips, AssetDatabase.LoadAssetAtPath<GameObject>(LeoneModel), sword, 1.9f), OutDir + "/IlLeone.asset");
+            Save(Make(clips, AssetDatabase.LoadAssetAtPath<GameObject>(DummyModel), sword, 1.8f), OutDir + "/TrainingAutomaton.asset");
+            AssetDatabase.SaveAssets();
+            Debug.Log("Built fighter movesets in " + OutDir + " from " + clips.Count + " clips.");
+        }
+
+        static Dictionary<string, AnimationClip> LoadClips()
+        {
+            var result = new Dictionary<string, AnimationClip>();
+            if (!AssetDatabase.IsValidFolder(ClipDir)) return result;
+            foreach (var guid in AssetDatabase.FindAssets("t:Model", new[] { ClipDir }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                foreach (var clip in AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>())
+                    if (!clip.name.StartsWith("__preview__")) result[clip.name] = clip;
+            }
+            return result;
+        }
+
+        static void Save(FighterMoveset set, string path)
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<FighterMoveset>(path);
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(set, existing);
+                EditorUtility.SetDirty(existing);
+                Object.DestroyImmediate(set);
+            }
+            else AssetDatabase.CreateAsset(set, path);
+        }
+
+        static Move M(Dictionary<string, AnimationClip> clips, string name, float start = 0f, float impact = 0.5f, float end = 1f, float hold = -1f, float speed = 1f)
+        {
+            AnimationClip clip;
+            if (!clips.TryGetValue(name, out clip)) Debug.LogWarning("Fighter clip missing: " + name);
+            return new Move { Clip = clip, Start = start, Impact = impact, End = end, HoldPose = hold, Speed = speed };
+        }
+
+        /// <summary>
+        /// Clip choices and timings were measured from the clips' sword-hand paths: Start skips
+        /// anticipation, Impact is where the hand moves fastest, Hold is the pose used as a guard.
+        /// </summary>
+        static FighterMoveset Make(Dictionary<string, AnimationClip> c, GameObject model, GameObject weapon, float height)
+        {
+            var s = ScriptableObject.CreateInstance<FighterMoveset>();
+            s.ModelPrefab = model;
+            s.WeaponPrefab = weapon;
+            s.TargetHeight = height;
+
+            s.Idle = M(c, "CombatIdle");
+            s.GuardLeft = M(c, "ChargedSlash", hold: 0.36f);      // blade cocked on the left
+            s.GuardTop = M(c, "Block2", hold: 0.33f);             // blade raised overhead
+            s.GuardRight = M(c, "SwordParry", hold: 0.5f);        // blade out on the right
+
+            s.LightLeft = M(c, "LeftSlash", start: 0.15f, impact: 0.41f);
+            s.LightTop = M(c, "Attack", start: 0.2f, impact: 0.37f);
+            s.LightRight = M(c, "RightSlash", start: 0.1f, impact: 0.33f);
+            s.HeavyLeft = M(c, "ChargedSlash", start: 0.36f, impact: 0.52f);   // starts from the left guard
+            s.HeavyTop = M(c, "HeavyOverheadSwing", start: 0.3f, impact: 0.8f);
+            s.HeavyRight = M(c, "ChargedUpwardSlash", start: 0.1f, impact: 0.31f);
+            s.Counter = M(c, "ThrustSlash", start: 0.1f, impact: 0.23f);
+
+            s.Block = M(c, "Block1", start: 0.2f, end: 0.45f, speed: 1.5f);
+            s.Parry = M(c, "Block3", start: 0.15f, end: 0.6f, speed: 1.2f);
+            s.DodgeLeft = M(c, "StandDodge_Mirror", start: 0.09f, end: 0.65f);
+            s.DodgeRight = M(c, "StandDodge", start: 0.09f, end: 0.65f);
+            s.DodgeBack = M(c, "StepBack", start: 0.12f, end: 0.68f);
+            s.DodgeForward = M(c, "RollDodge", start: 0.25f, end: 0.96f);
+
+            s.HitReact = M(c, "HitReaction", end: 0.65f, speed: 1.2f);
+            s.ParriedStagger = M(c, "HitReactionWaist");
+            s.GuardBreak = M(c, "HitReaction", speed: 0.8f);
+            s.Knockdown = M(c, "KnockDown");
+
+            s.WalkForward = M(c, "WalkForward");
+            s.WalkBack = M(c, "WalkBack");
+            s.WalkLeft = M(c, "StrafeLeft");
+            s.WalkRight = M(c, "StrafeRight");
+            s.WalkSpeed = 2f;
+            return s;
+        }
+    }
+}

@@ -294,6 +294,7 @@ namespace Machina.Game
         {
             var view = r.Defender == player ? playerView : dummyView;
             var atkView = r.Attacker == player ? playerView : dummyView;
+            view.OnHitResolved(r);
             string who = r.Attacker.Name;
             string kind = r.Attack.Kind.ToString().ToLower();
             reticle.OnHit(r, player);
