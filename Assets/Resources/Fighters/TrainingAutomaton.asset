@@ -1,0 +1,230 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ed5d46b6f586945428308b4daafd01b6, type: 3}
+  m_Name: TrainingAutomaton
+  m_EditorClassIdentifier: Assembly-CSharp::Machina.Game.FighterMoveset
+  BuildVersion: 6
+  ModelPrefab: {fileID: 919132149155446097, guid: d050a6b7959e3f94a876380ade20f555, type: 3}
+  ModelYaw: 0
+  TargetHeight: 1.8
+  WeaponPrefab: {fileID: 919132149155446097, guid: e89e6afb2bfbde1479f4c0947603a34c, type: 3}
+  WeaponOffset: {x: 0, y: 0, z: 0}
+  WeaponEuler: {x: 0, y: 0, z: 0}
+  WeaponScale: 1
+  Idle:
+    Clip: {fileID: -623603649343465320, guid: 8e13e546bdc96e645bf63c56c73ba7e7, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  GuardLeft:
+    Clip: {fileID: -623603649343465320, guid: f4ff2f0cc38e9d649bf93dc3ccbca67b, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: 0.24
+    Speed: 1
+  GuardTop:
+    Clip: {fileID: -623603649343465320, guid: 0686030b2abee184fa52d6f559092093, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: 0.5
+    Speed: 1
+  GuardRight:
+    Clip: {fileID: -623603649343465320, guid: eed06c81820414b4abdb78b2caedc068, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: 0.5
+    Speed: 1
+  LightLeft:
+    Clip: {fileID: -623603649343465320, guid: f4ff2f0cc38e9d649bf93dc3ccbca67b, type: 3}
+    Start: 0.24
+    Impact: 0.45
+    End: 0.65
+    HoldPose: -1
+    Speed: 1
+  LightTop:
+    Clip: {fileID: -623603649343465320, guid: 9903c048a7b079f4e83ebd39397221ae, type: 3}
+    Start: 0.12
+    Impact: 0.28
+    End: 0.45
+    HoldPose: -1
+    Speed: 1
+  LightRight:
+    Clip: {fileID: -623603649343465320, guid: 17ae10989d10587439f51810be4ed1a6, type: 3}
+    Start: 0.08
+    Impact: 0.27
+    End: 0.55
+    HoldPose: -1
+    Speed: 1
+  HeavyLeft:
+    Clip: {fileID: -623603649343465320, guid: b0db958b0fafc4c4d81cee66f06bf546, type: 3}
+    Start: 0.29
+    Impact: 0.47
+    End: 0.63
+    HoldPose: -1
+    Speed: 1
+  HeavyTop:
+    Clip: {fileID: -623603649343465320, guid: 9903c048a7b079f4e83ebd39397221ae, type: 3}
+    Start: 0.05
+    Impact: 0.28
+    End: 0.5
+    HoldPose: -1
+    Speed: 1
+  HeavyRight:
+    Clip: {fileID: -623603649343465320, guid: 6756bafaac46b5241bf8883c760c32f7, type: 3}
+    Start: 0.4
+    Impact: 0.52
+    End: 0.7
+    HoldPose: -1
+    Speed: 1
+  Counter:
+    Clip: {fileID: -623603649343465320, guid: 12769735fc3c3214da227fecd92af0f6, type: 3}
+    Start: 0.08
+    Impact: 0.24
+    End: 0.55
+    HoldPose: -1
+    Speed: 1
+  Block:
+    Clip: {fileID: -623603649343465320, guid: 964483ca38aa63b4d87f21566704f8e8, type: 3}
+    Start: 0.2
+    Impact: 0.5
+    End: 0.45
+    HoldPose: -1
+    Speed: 1.5
+  Parry:
+    Clip: {fileID: -623603649343465320, guid: 9bf1b54182724d14689eb6f10d1724a8, type: 3}
+    Start: 0.15
+    Impact: 0.5
+    End: 0.6
+    HoldPose: -1
+    Speed: 1.2
+  DodgeLeft:
+    Clip: {fileID: -1609281748187839663, guid: d361d788bd3f98f45b2f4cfcd4052b76, type: 3}
+    Start: 0.09
+    Impact: 0.5
+    End: 0.65
+    HoldPose: -1
+    Speed: 1
+  DodgeRight:
+    Clip: {fileID: -623603649343465320, guid: d361d788bd3f98f45b2f4cfcd4052b76, type: 3}
+    Start: 0.09
+    Impact: 0.5
+    End: 0.65
+    HoldPose: -1
+    Speed: 1
+  DodgeBack:
+    Clip: {fileID: -623603649343465320, guid: 01ceda50e0f4c924988dfccd836546f2, type: 3}
+    Start: 0.12
+    Impact: 0.5
+    End: 0.68
+    HoldPose: -1
+    Speed: 1
+  DodgeForward:
+    Clip: {fileID: -623603649343465320, guid: 498a4a673aeb8bc4ba5f3e4cf5654e11, type: 3}
+    Start: 0.25
+    Impact: 0.5
+    End: 0.96
+    HoldPose: -1
+    Speed: 1
+  HitReact:
+    Clip: {fileID: -623603649343465320, guid: 601e1176e287d1249958d037531c48c7, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 0.65
+    HoldPose: -1
+    Speed: 1.2
+  ParriedStagger:
+    Clip: {fileID: -623603649343465320, guid: 14d22df40e951ee48a7b264476d14205, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  GuardBreak:
+    Clip: {fileID: -623603649343465320, guid: 601e1176e287d1249958d037531c48c7, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 0.8
+  Knockdown:
+    Clip: {fileID: -623603649343465320, guid: da449e8069ceb934cbe5e38682adc730, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  FreeIdle:
+    Clip: {fileID: -623603649343465320, guid: 43884a159e5ce224f8ff15cbcb6358dd, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  FreeWalk:
+    Clip: {fileID: -623603649343465320, guid: 9e469b454fcfac14da953c3a32a285d0, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 3.4
+  FreeRun:
+    Clip: {fileID: -623603649343465320, guid: 4aaf5b7b8e07e24468b635e992215190, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 2.8
+  FreeSprint:
+    Clip: {fileID: -623603649343465320, guid: 4aaf5b7b8e07e24468b635e992215190, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 3.8
+  FreeWalkSpeed: 1
+  FreeRunSpeed: 3
+  FreeSprintSpeed: 4.5
+  StrideRate: 1
+  WalkForward:
+    Clip: {fileID: -623603649343465320, guid: 809800eaa9545d14b8be7895ad5ab61c, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  WalkBack:
+    Clip: {fileID: -623603649343465320, guid: ffeb3056200ac764baaa1f474856cbb0, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  WalkLeft:
+    Clip: {fileID: -623603649343465320, guid: 593808b79e12caf48a7bff72f04c9680, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  WalkRight:
+    Clip: {fileID: -1609281748187839663, guid: 593808b79e12caf48a7bff72f04c9680, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  WalkSpeed: 1

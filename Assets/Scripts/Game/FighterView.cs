@@ -14,6 +14,8 @@ namespace Machina.Game
         public Color BaseColor = new Color(0.55f, 0.38f, 0.22f);  // wood
         /// <summary>Stances are screen-relative; a fighter facing the camera swings mirrored.</summary>
         public bool MirrorSides;
+        /// <summary>Locked on: guarded stance and strafing. Not locked: relaxed walk, run and sprint.</summary>
+        public bool LockedOn = true;
 
         Transform body;
         Transform bladePivot;
@@ -22,6 +24,11 @@ namespace Machina.Game
         float flashTime;
         Quaternion bladeTarget = Quaternion.identity;
         float collapse;
+
+        // Rigged-model mode (when a FighterMoveset exists in Resources/Fighters)
+        FighterAnimator rigAnimator;
+        Renderer[] modelRenderers;
+        MaterialPropertyBlock tintBlock;
 
         public static FighterView Build(string name, Fighter fighter, Color baseColor, Color accent, bool isLeone)
         {
@@ -32,6 +39,13 @@ namespace Machina.Game
 
             view.body = new GameObject("Body").transform;
             view.body.SetParent(root.transform, false);
+
+            var moveset = Resources.Load<FighterMoveset>(isLeone ? "Fighters/IlLeone" : "Fighters/TrainingAutomaton");
+            if (moveset != null && moveset.ModelPrefab != null)
+            {
+                view.BuildRigged(moveset);
+                return view;
+            }
 
             var torso = Part(PrimitiveType.Capsule, view.body, new Vector3(0, 1f, 0), new Vector3(0.8f, 1f, 0.6f), baseColor);
             var head = Part(PrimitiveType.Sphere, view.body, new Vector3(0, 2.15f, 0), Vector3.one * 0.5f, baseColor);
@@ -60,6 +74,93 @@ namespace Machina.Game
             view.baseColors = new Color[view.allRenderers.Length];
             for (int i = 0; i < view.allRenderers.Length; i++) view.baseColors[i] = view.allRenderers[i].material.color;
             return view;
+        }
+
+        void BuildRigged(FighterMoveset set)
+        {
+            var model = Instantiate(set.ModelPrefab, body, false);
+            model.name = set.ModelPrefab.name;
+            var animator = model.GetComponentInChildren<Animator>();
+            if (animator == null) animator = model.AddComponent<Animator>();
+
+            FitModel(model.transform, animator, set);
+            AttachWeapon(animator, set);
+
+            modelRenderers = body.GetComponentsInChildren<Renderer>(); // model and weapon
+            allRenderers = modelRenderers;
+            bodyRenderers = new Renderer[0];
+            baseColors = new Color[0];
+            tintBlock = new MaterialPropertyBlock();
+            rigAnimator = animator.gameObject.AddComponent<FighterAnimator>();
+            rigAnimator.Init(Fighter, set, this);
+        }
+
+        /// <summary>Scales the model to the target height and turns it to face +Z, measured in its bind pose.</summary>
+        static void FitModel(Transform model, Animator animator, FighterMoveset set)
+        {
+            var renderers = model.GetComponentsInChildren<Renderer>();
+            if (renderers.Length > 0 && set.TargetHeight > 0f)
+            {
+                Bounds b = renderers[0].bounds;
+                foreach (var r in renderers) b.Encapsulate(r.bounds);
+                if (b.size.y > 0.01f) model.localScale *= set.TargetHeight / b.size.y;
+            }
+
+            float yaw = set.ModelYaw;
+            Transform foot = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftFoot) : null;
+            Transform toes = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.LeftToes) : null;
+            if (foot != null && toes != null)
+            {
+                Vector3 fwd = toes.position - foot.position;
+                fwd.y = 0f;
+                if (fwd.sqrMagnitude > 1e-6f)
+                    yaw += -Vector3.SignedAngle(model.parent.forward, fwd, Vector3.up);
+            }
+            model.localRotation = Quaternion.Euler(0f, yaw, 0f) * model.localRotation;
+        }
+
+        /// <summary>
+        /// Puts the weapon in the right hand while the model is still in its bind pose: grip at the
+        /// palm, blade pointing forward. WeaponOffset/WeaponEuler in the moveset fine-tune it.
+        /// </summary>
+        static void AttachWeapon(Animator animator, FighterMoveset set)
+        {
+            if (set.WeaponPrefab == null) return;
+            Transform hand = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightHand) : FindDeep(animator.transform, "RightHand");
+            Transform forearm = animator.isHuman ? animator.GetBoneTransform(HumanBodyBones.RightLowerArm) : FindDeep(animator.transform, "RightForeArm");
+            if (hand == null)
+            {
+                Debug.LogWarning("No right hand bone found on " + animator.name + "; weapon not attached.");
+                return;
+            }
+            Vector3 armDir = forearm != null ? (hand.position - forearm.position).normalized : Vector3.down;
+            Vector3 forward = animator.transform.root.forward;
+            var weapon = Instantiate(set.WeaponPrefab);
+            weapon.name = set.WeaponPrefab.name;
+            weapon.transform.localScale = Vector3.one * set.WeaponScale;
+            // Weapon space: grip at the origin, blade along +Y.
+            weapon.transform.rotation = Quaternion.LookRotation(armDir, forward);
+            weapon.transform.position = hand.position + armDir * 0.07f;
+            weapon.transform.SetParent(hand, true);
+            weapon.transform.localPosition += set.WeaponOffset;
+            weapon.transform.localRotation *= Quaternion.Euler(set.WeaponEuler);
+        }
+
+        static Transform FindDeep(Transform t, string name)
+        {
+            if (t.name == name) return t;
+            foreach (Transform c in t)
+            {
+                var r = FindDeep(c, name);
+                if (r != null) return r;
+            }
+            return null;
+        }
+
+        /// <summary>Forwarded from the director so the rig can play block and parry reactions.</summary>
+        public void OnHitResolved(HitResult r)
+        {
+            if (rigAnimator != null) rigAnimator.OnHitResolved(r);
         }
 
         Renderer[] allRenderers;
@@ -124,6 +225,11 @@ namespace Machina.Game
         void Update()
         {
             if (Fighter == null) return;
+            if (rigAnimator != null)
+            {
+                UpdateRigTint();
+                return;
+            }
 
             // Body colour: flash > counter glow > wound down > base
             Color c = BaseColor;
@@ -146,6 +252,38 @@ namespace Machina.Game
             bladeTarget = PoseFor(Fighter, MirrorSides ? -1f : 1f);
             float speed = Fighter.State == FighterState.Recovery ? 30f : 14f;
             bladePivot.localRotation = Quaternion.Slerp(bladePivot.localRotation, bladeTarget, 1f - Mathf.Exp(-speed * Time.deltaTime));
+        }
+
+        /// <summary>Textured models keep their colours; states and hits show as a tint over them.</summary>
+        void UpdateRigTint()
+        {
+            opacity = Mathf.MoveTowards(opacity, targetOpacity, Time.deltaTime * 4f);
+            bool wantFade = opacity < 0.995f;
+            if (wantFade != fadeMode)
+            {
+                fadeMode = wantFade;
+                foreach (var r in modelRenderers)
+                    if (r != null) foreach (var m in r.materials) SetFade(m, fadeMode);
+            }
+
+            Color c = Color.white;
+            if (Fighter.WoundDown) c = new Color(0.6f, 0.6f, 0.6f);
+            if (Fighter.State == FighterState.Windup && Fighter.CurrentAttack.Unblockable) c = new Color(1f, 0.6f, 0.3f);
+            if (Fighter.State == FighterState.Staggered) c = new Color(1f, 1f, 0.5f);
+            if (flashTime > 0f)
+            {
+                flashTime -= Time.deltaTime;
+                c = Color.Lerp(c, flashColor, Mathf.Clamp01(flashTime / 0.25f));
+            }
+            c.a = opacity;
+            foreach (var r in modelRenderers)
+            {
+                if (r == null) continue;
+                r.GetPropertyBlock(tintBlock);
+                tintBlock.SetColor("_Color", c);
+                tintBlock.SetColor("_BaseColor", c);
+                r.SetPropertyBlock(tintBlock);
+            }
         }
 
         static float Side(Stance s)
