@@ -179,7 +179,7 @@ namespace Machina.Game
         }
 #else
         static bool IsKey(KeyCode code) { return Input.GetKey(code); }
-        static bool IsKeyDown(KeyCode code) { return Input.GetIsKeyDown(code); }
+        static bool IsKeyDown(KeyCode code) { return Input.GetKeyDown(code); }
         static Vector2 MouseDelta() { return new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 20f; }
         static bool MouseButton(int button) { return Input.GetMouseButton(button); }
         static bool MouseButtonDown(int button) { return Input.GetMouseButtonDown(button); }
