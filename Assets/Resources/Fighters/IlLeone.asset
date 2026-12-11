@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ed5d46b6f586945428308b4daafd01b6, type: 3}
   m_Name: IlLeone
   m_EditorClassIdentifier: Assembly-CSharp::Machina.Game.FighterMoveset
+  BuildVersion: 3
   ModelPrefab: {fileID: 919132149155446097, guid: d759141ca4c5f32479421d23cb0ba428, type: 3}
   ModelYaw: 0
   TargetHeight: 1.9
@@ -166,6 +167,38 @@ MonoBehaviour:
     End: 1
     HoldPose: -1
     Speed: 1
+  FreeIdle:
+    Clip: {fileID: -623603649343465320, guid: ec7be8951fefbad4a863bb873bf4d467, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  FreeWalk:
+    Clip: {fileID: -623603649343465320, guid: 1eed1c47aa3cc5c4c9df1c087fa5c751, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  FreeRun:
+    Clip: {fileID: -623603649343465320, guid: 89501a09a53a23a4b9a75f09ded47cc1, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  FreeSprint:
+    Clip: {fileID: -623603649343465320, guid: ec996269cc9d752448d93c93c45610f1, type: 3}
+    Start: 0
+    Impact: 0.5
+    End: 1
+    HoldPose: -1
+    Speed: 1
+  FreeWalkSpeed: 1.2
+  FreeRunSpeed: 3.6
+  FreeSprintSpeed: 5.5
+  StrideRate: 0.8
   WalkForward:
     Clip: {fileID: -623603649343465320, guid: 809800eaa9545d14b8be7895ad5ab61c, type: 3}
     Start: 0
@@ -181,17 +214,17 @@ MonoBehaviour:
     HoldPose: -1
     Speed: 1
   WalkLeft:
-    Clip: {fileID: -623603649343465320, guid: a51a39c19ce74c942b3a31283c703edc, type: 3}
+    Clip: {fileID: -623603649343465320, guid: 593808b79e12caf48a7bff72f04c9680, type: 3}
     Start: 0
     Impact: 0.5
     End: 1
     HoldPose: -1
     Speed: 1
   WalkRight:
-    Clip: {fileID: -623603649343465320, guid: 4fac3722cc0609c4797832bc169e27d5, type: 3}
+    Clip: {fileID: -1609281748187839663, guid: 593808b79e12caf48a7bff72f04c9680, type: 3}
     Start: 0
     Impact: 0.5
     End: 1
     HoldPose: -1
     Speed: 1
-  WalkSpeed: 2
+  WalkSpeed: 1

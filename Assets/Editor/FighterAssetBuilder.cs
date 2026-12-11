@@ -74,6 +74,7 @@ namespace Machina.EditorTools
             if (existing != null)
             {
                 EditorUtility.CopySerialized(set, existing);
+                existing.name = Path.GetFileNameWithoutExtension(path); // CopySerialized copies the blank name too
                 EditorUtility.SetDirty(existing);
                 Object.DestroyImmediate(set);
             }
