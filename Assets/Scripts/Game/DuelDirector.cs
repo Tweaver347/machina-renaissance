@@ -68,6 +68,7 @@ namespace Machina.Game
         int dodgeFrame = -1;
 
         bool showHelp = true;
+        bool paused;
         readonly List<LogLine> log = new List<LogLine>();
         struct LogLine { public string Text; public Color Color; public float Time; }
 
@@ -154,6 +155,9 @@ namespace Machina.Game
 
         void Update()
         {
+            if (PlayerInputReader.EscapePressed()) SetPaused(!paused);
+            if (paused) return;
+
             input.LockedOn = lockedOn;
             input.Poll(Time.deltaTime);
             HandleTrainingKeys();
@@ -299,6 +303,16 @@ namespace Machina.Game
             dummyView.transform.rotation = Quaternion.LookRotation(-d);
         }
 
+        void ResetFighters()
+        {
+            player.Reset();
+            dummy.Reset();
+            playerView.transform.position = new Vector3(0, 0, -StartDistance);
+            moveVelocity = Vector3.zero;
+            dodgeFrame = -1;
+            combatCam.Snap();
+        }
+
         void HandleTrainingKeys()
         {
             if (input.ModeKeyPressed != 0)
@@ -310,11 +324,7 @@ namespace Machina.Game
             if (input.ResetPressed)
             {
                 input.ResetPressed = false;
-                player.Reset();
-                dummy.Reset();
-                playerView.transform.position = new Vector3(0, 0, -StartDistance);
-                dodgeFrame = -1;
-                combatCam.Snap();
+                ResetFighters();
                 Log("Reset", Color.white);
             }
             if (input.HelpPressed)
@@ -328,12 +338,7 @@ namespace Machina.Game
                 reticle.ShowParryCue = !reticle.ShowParryCue;
                 Log("Parry cue " + (reticle.ShowParryCue ? "on" : "off"), Color.white);
             }
-            if (PlayerInputReader.EscapePressed())
-            {
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-            }
-            else if (Cursor.lockState != CursorLockMode.Locked && PlayerInputReader.AnyMouseClick())
+            if (Cursor.lockState != CursorLockMode.Locked && PlayerInputReader.AnyMouseClick())
             {
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
@@ -421,6 +426,48 @@ namespace Machina.Game
                     combatCam.AddFovKick(6f);
                     break;
             }
+        }
+
+        // ------------------------------------------------------------------ pause menu
+
+        /// <summary>Esc: freezes the duel (time scale 0) and frees the mouse for the pause menu.</summary>
+        void SetPaused(bool value)
+        {
+            paused = value;
+            Time.timeScale = paused ? 0f : 1f;
+            Cursor.lockState = paused ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = paused;
+        }
+
+        void OnDisable()
+        {
+            if (paused) Time.timeScale = 1f;
+        }
+
+        void DrawPauseMenu()
+        {
+            float ui = ParchmentMenu.UI;
+            GUI.color = new Color(0f, 0f, 0f, 0.45f);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            float w = 380f * ui, h = w * ParchmentHealthBar.Aspect, gap = 8f * ui;
+            float x = (Screen.width - w) / 2f;
+            float top = Screen.height / 2f - 180f * ui;
+            ParchmentMenu.Panel(new Rect(x - 40f * ui, top, w + 80f * ui, 360f * ui), 0.6f);
+            ParchmentMenu.Title(new Rect(x, top + 20f * ui, w, 60f * ui), "Paused", 48f);
+
+            float y = top + 100f * ui;
+            if (ParchmentMenu.Button(new Rect(x, y, w, h), "Resume")) SetPaused(false);
+            y += h + gap;
+            if (ParchmentMenu.Button(new Rect(x, y, w, h), "Restart"))
+            {
+                SetPaused(false);
+                ResetFighters();
+                Log("Restarted", Color.white);
+            }
+            y += h + gap;
+            if (ParchmentMenu.Button(new Rect(x, y, w, h), "Main Menu")) GameFlow.ToMainMenu();
         }
 
         void OnRoundReset()
@@ -517,8 +564,10 @@ namespace Machina.Game
                     "Red ticks inside: where the dummy is guarding\n" +
                     "Gold chevron out: your attack (blue tick = feint deadline)\n\n" +
                     "1 Passive  2 Blocker  3 Attacker   R reset\n" +
-                    "F1 hide help   Esc free the mouse", small);
+                    "F1 hide help   Esc pause", small);
             }
+
+            if (paused) DrawPauseMenu();
         }
 
         /// <summary>Unlocked: a small diamond over the enemy, red while it is attacking.</summary>

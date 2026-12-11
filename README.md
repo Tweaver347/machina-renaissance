@@ -9,8 +9,11 @@ prototype**: Il Leone (da Vinci's Automaton) against a training dummy, with plac
 1. Install a Unity 6 LTS editor through Unity Hub (Unity 6.3 LTS or newer).
 2. Unity Hub > **Add** > **Add project from disk** > pick this folder. If Hub asks which editor
    to use, pick your Unity 6 version. The first import takes a few minutes.
-3. Press **Play** in any scene, even the empty default one. The arena, both fighters, the camera
-   and the HUD build themselves at runtime (`GameBootstrap`).
+3. Press **Play** in any scene, even the empty default one. The main menu builds itself at
+   runtime (`GameBootstrap`): Il Leone idling in the coliseum, with a column of parchment
+   buttons. **Training** starts the duel; the other modes from the design doc are locked
+   placeholders. To skip the menu while iterating on combat, add a `DuelDirector` component
+   to any object in the scene.
 4. If Unity asks to enable the new Input System backend and restart, say yes. The prototype
    works with either the old Input Manager or the Input System package.
 
@@ -34,7 +37,7 @@ prototype**: Il Leone (da Vinci's Automaton) against a training dummy, with plac
 | 1 / 2 / 3 | | Dummy mode: Passive, Blocker, Attacker |
 | R | | Reset both fighters |
 | F1 | | Show or hide the controls panel |
-| Esc | | Free the mouse (click to lock it again) |
+| Esc | | Pause menu: Resume, Restart, Main Menu |
 
 ## What to try
 
