@@ -38,6 +38,17 @@ namespace Machina.Game
         bool lockedOn;                         // start free so the arena can be looked around
         readonly GuardReticle reticle = new GuardReticle();
 
+        [Header("Health bars")]
+        public int HealthSegments = 6;          // 6 x 50 HP with the default 300 health
+        public float PlayerBarWidth = 440f;     // at 1080p; scales with screen height
+        public float EnemyBarWidth = 230f;      // at 1080p and EnemyBarRefDistance
+        public float EnemyBarRefDistance = 4f;
+        public float EnemyBarAboveHead = 0.45f; // metres above the head bone
+        readonly ParchmentHealthBar playerBar = new ParchmentHealthBar();
+        readonly ParchmentHealthBar enemyBar = new ParchmentHealthBar();
+        Transform enemyHead;
+        float enemyFallbackHeight = 2.1f;
+
         float accumulator;
         const float Step = 1f / CombatConfig.FramesPerSecond;
 
@@ -68,6 +79,8 @@ namespace Machina.Game
             dummyView.transform.position = Vector3.zero;
             playerView.transform.position = new Vector3(0, 0, -StartDistance);
             FaceEachOther();
+
+            FindEnemyHead();
 
             combatCam.Player = playerView.transform;
             combatCam.Target = dummyView.transform;
@@ -130,6 +143,28 @@ namespace Machina.Game
             cam.backgroundColor = new Color(0.45f, 0.6f, 0.8f);
         }
 
+        /// <summary>The enemy bar floats over the head bone (rigged) or the top of the model (primitives).</summary>
+        void FindEnemyHead()
+        {
+            var animator = dummyView.GetComponentInChildren<Animator>();
+            if (animator != null && animator.isHuman) enemyHead = animator.GetBoneTransform(HumanBodyBones.Head);
+            var renderers = dummyView.GetComponentsInChildren<Renderer>();
+            if (renderers.Length > 0)
+            {
+                Bounds b = renderers[0].bounds;
+                foreach (var r in renderers) b.Encapsulate(r.bounds);
+                enemyFallbackHeight = b.max.y - dummyView.transform.position.y + 0.25f;
+            }
+        }
+
+        /// <summary>World point just above the enemy's head; follows the head bone so it bobs with the animation.</summary>
+        Vector3 EnemyBarAnchor()
+        {
+            Vector3 root = dummyView.transform.position;
+            if (enemyHead != null) return new Vector3(root.x, enemyHead.position.y + EnemyBarAboveHead, root.z);
+            return root + Vector3.up * enemyFallbackHeight;
+        }
+
         // ------------------------------------------------------------------ loop
 
         void Update()
@@ -138,6 +173,9 @@ namespace Machina.Game
             input.Poll(Time.deltaTime);
             HandleTrainingKeys();
             HandleLockOn();
+            playerBar.Segments = enemyBar.Segments = Mathf.Max(1, HealthSegments);
+            playerBar.Tick(player.Health, Config.MaxHealth, Time.deltaTime);
+            enemyBar.Tick(dummy.Health, Config.MaxHealth, Time.deltaTime);
 
             accumulator += Mathf.Min(Time.deltaTime, 0.25f);
             while (accumulator >= Step)
@@ -407,7 +445,7 @@ namespace Machina.Game
         // ------------------------------------------------------------------ HUD (IMGUI placeholder)
 
         static Texture2D white;
-        GUIStyle label, big, small;
+        GUIStyle label, big, small, inkName, inkNumber, inkCentered;
 
         void OnGUI()
         {
@@ -418,18 +456,20 @@ namespace Machina.Game
                 label = new GUIStyle(GUI.skin.label) { fontSize = 16, richText = true };
                 big = new GUIStyle(label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
                 small = new GUIStyle(label) { fontSize = 13 };
+                inkName = new GUIStyle(label) { font = ParchmentHealthBar.InkFont, fontStyle = FontStyle.Bold, richText = false, alignment = TextAnchor.LowerLeft };
+                inkName.normal.textColor = Color.white;
+                inkNumber = new GUIStyle(inkName) { fontStyle = FontStyle.Normal, alignment = TextAnchor.LowerRight };
+                inkCentered = new GUIStyle(inkName) { alignment = TextAnchor.LowerCenter };
             }
 
-            // Bars
-            Bar(new Rect(20, Screen.height - 70, 320, 18), player.Health / (float)Config.MaxHealth, new Color(0.8f, 0.15f, 0.15f), "Il Leone  " + player.Health + " / " + Config.MaxHealth);
-            Bar(new Rect(20, Screen.height - 46, 320, 12), player.Stamina / (float)Config.MaxStamina, player.WoundDown ? Color.gray : new Color(0.9f, 0.8f, 0.2f), null);
-            Bar(new Rect(Screen.width / 2 - 200, 20, 400, 18), dummy.Health / (float)Config.MaxHealth, new Color(0.8f, 0.15f, 0.15f), "Training Dummy (" + dummyBrain.Mode + ")  " + dummy.Health);
+            DrawPlayerHealth();
+            DrawEnemyHealth();
 
             // Guard reticle on the locked-on opponent: both guards and every attack in flight
             if (lockedOn)
                 reticle.Draw(cam, player, dummy, dummyView.transform.position + Vector3.up * 1.35f, duel.Frame, Config, big);
             else
-                LockHint(dummyView.transform.position + Vector3.up * 2.6f);
+                LockHint(EnemyBarAnchor() + Vector3.up * 0.35f);
 
             // Prompts
             if (player.CounterReady(duel.Frame))
@@ -451,7 +491,7 @@ namespace Machina.Game
             }
 
             // State readout (useful while tuning)
-            GUI.Label(new Rect(20, Screen.height - 100, 600, 24),
+            GUI.Label(new Rect(20, Screen.height - 200f * Screen.height / 1080f, 600, 24),
                 "State " + player.State + "   stance " + player.Stance + "   guard " + player.GuardStance + (player.BlockHeld ? " (block)" : ""), small);
 
             if (showHelp)
@@ -500,7 +540,7 @@ namespace Machina.Game
             GUI.DrawTexture(new Rect(c.x - s / 2f, c.y - s / 2f, s, s), white);
             GUI.matrix = m;
             GUI.color = Color.white;
-            if (inRange) GUI.Label(new Rect(c.x - 100f, c.y + s, 200f, 22f), "<color=#ffffffcc>Tab: lock on</color>", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter });
+            if (inRange) GUI.Label(new Rect(c.x - 100f, c.y - s - 24f, 200f, 22f), "<color=#ffffffcc>Tab: lock on</color>", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter });
         }
 
         string ChainText()
@@ -509,6 +549,51 @@ namespace Machina.Game
             for (int i = 0; i < player.ChainLength; i++)
                 sb.Append(player.ChainAt(i) == AttackKind.Light ? "L " : "H ");
             return sb.ToString() + (player.ChainAllLanded ? "" : "(bonus lost)");
+        }
+
+        static readonly Color Parchment = new Color(0.93f, 0.85f, 0.68f);
+        static readonly Color InkBrown = new Color(0.17f, 0.09f, 0.05f, 0.95f);
+
+        /// <summary>Bottom-left: Il Leone's scroll, name and numbers in ink, stamina as a thin brass gauge beneath.</summary>
+        void DrawPlayerHealth()
+        {
+            float ui = Screen.height / 1080f;
+            float w = PlayerBarWidth * ui, h = w * ParchmentHealthBar.Aspect;
+            var r = new Rect(14f * ui, Screen.height - h - 34f * ui, w, h);
+            playerBar.Draw(r, player.Health, Config.MaxHealth);
+
+            inkName.fontSize = inkNumber.fontSize = Mathf.RoundToInt(22f * ui);
+            var textRect = new Rect(r.x + w * 0.1f, r.y - 26f * ui, w * 0.8f, 30f * ui);
+            ParchmentHealthBar.OutlinedLabel(textRect, player.Name, inkName, Parchment, InkBrown);
+            ParchmentHealthBar.OutlinedLabel(textRect, player.Health + " / " + Config.MaxHealth, inkNumber, Parchment, InkBrown);
+
+            // Stamina: a brass rule under the scroll (grey while wound down).
+            var sr = new Rect(r.x + w * 0.15f, r.yMax + 2f * ui, w * 0.7f, 9f * ui);
+            Bar(sr, player.Stamina / (float)Config.MaxStamina, player.WoundDown ? Color.gray : new Color(0.85f, 0.66f, 0.25f), null);
+        }
+
+        /// <summary>
+        /// The enemy's scroll floats over its head, always facing the camera, sized by distance
+        /// and fading when far away or behind the camera.
+        /// </summary>
+        void DrawEnemyHealth()
+        {
+            Vector3 anchor = EnemyBarAnchor();
+            Vector3 sp = cam.WorldToScreenPoint(anchor);
+            if (sp.z <= 0.1f) return;
+            float ui = Screen.height / 1080f;
+            float dist = Vector3.Distance(cam.transform.position, anchor);
+            float scale = Mathf.Clamp(EnemyBarRefDistance / dist, 0.55f, 1.25f);
+            float alpha = Mathf.Clamp01((LockOnRange * 1.6f - dist) / (LockOnRange * 0.4f));
+            if (alpha <= 0f) return;
+
+            float w = EnemyBarWidth * ui * scale, h = w * ParchmentHealthBar.Aspect;
+            var r = new Rect(sp.x - w / 2f, Screen.height - sp.y - h, w, h);
+            enemyBar.Draw(r, dummy.Health, Config.MaxHealth, alpha);
+
+            inkCentered.fontSize = Mathf.Max(11, Mathf.RoundToInt(17f * ui * scale));
+            ParchmentHealthBar.OutlinedLabel(new Rect(r.x - 60f, r.y - 22f * ui * scale, w + 120f, 24f * ui * scale),
+                dummy.Name + "  (" + dummyBrain.Mode + ")", inkCentered, new Color(Parchment.r, Parchment.g, Parchment.b, alpha), new Color(InkBrown.r, InkBrown.g, InkBrown.b, InkBrown.a * alpha));
         }
 
         void Bar(Rect r, float fill, Color color, string text)
