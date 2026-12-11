@@ -32,6 +32,9 @@ namespace Machina.Game
     [CreateAssetMenu(menuName = "Machina/Fighter Moveset")]
     public sealed class FighterMoveset : ScriptableObject
     {
+        [Tooltip("Set by the builder; an older asset is rebuilt automatically when new clips arrive.")]
+        public int BuildVersion;
+
         [Header("Model")]
         public GameObject ModelPrefab;
         [Tooltip("Extra turn if the model still faces the wrong way (it is auto-turned from its feet).")]
@@ -75,12 +78,22 @@ namespace Machina.Game
         public Move GuardBreak = new Move();
         public Move Knockdown = new Move();
 
-        [Header("Footwork (legs only, under the guard)")]
+        [Header("Free movement (not locked on: full body, faces where it runs)")]
+        public Move FreeIdle = new Move();
+        public Move FreeWalk = new Move();
+        public Move FreeRun = new Move();
+        public Move FreeSprint = new Move();
+        [Tooltip("Ground speed (m/s) each clip matches: walk, run, sprint.")]
+        public float FreeWalkSpeed = 1.5f;
+        public float FreeRunSpeed = 5f;
+        public float FreeSprintSpeed = 8f;
+
+        [Header("Locked-on footwork (legs only, under the guard)")]
         public Move WalkForward = new Move();
         public Move WalkBack = new Move();
         public Move WalkLeft = new Move();
         public Move WalkRight = new Move();
-        [Tooltip("Speed in m/s at which the walk clips play at normal speed.")]
-        public float WalkSpeed = 2.5f;
+        [Tooltip("Speed in m/s at which the locked-on footwork clips play at normal speed.")]
+        public float WalkSpeed = 1f;
     }
 }

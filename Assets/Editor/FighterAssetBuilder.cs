@@ -15,6 +15,8 @@ namespace Machina.EditorTools
     [InitializeOnLoad]
     public static class FighterAssetBuilder
     {
+        /// <summary>Bump when the clip mapping changes so existing assets rebuild on the next open.</summary>
+        const int Version = 2;
         const string OutDir = "Assets/Resources/Fighters";
         const string ClipDir = "Assets/Art/Characters/IlLeone/Animations";
         const string LeoneModel = "Assets/Art/Characters/IlLeone/IlLeone.fbx";
@@ -25,7 +27,12 @@ namespace Machina.EditorTools
         {
             EditorApplication.delayCall += () =>
             {
-                if (File.Exists(LeoneModel) && !File.Exists(OutDir + "/IlLeone.asset")) Build();
+                if (!File.Exists(LeoneModel)) return;
+                var existing = AssetDatabase.LoadAssetAtPath<FighterMoveset>(OutDir + "/IlLeone.asset");
+                if (existing != null && existing.BuildVersion >= Version) return;
+                var clips = LoadClips();
+                // Wait until the newest clips have imported; the next reload tries again.
+                if (clips.ContainsKey("RelaxedIdle") && clips.ContainsKey("GuardStrafeLeft_Mirror")) Build();
             };
         }
 
@@ -87,6 +94,7 @@ namespace Machina.EditorTools
         static FighterMoveset Make(Dictionary<string, AnimationClip> c, GameObject model, GameObject weapon, float height)
         {
             var s = ScriptableObject.CreateInstance<FighterMoveset>();
+            s.BuildVersion = Version;
             s.ModelPrefab = model;
             s.WeaponPrefab = weapon;
             s.TargetHeight = height;
@@ -118,9 +126,17 @@ namespace Machina.EditorTools
 
             s.WalkForward = M(c, "WalkForward");
             s.WalkBack = M(c, "WalkBack");
-            s.WalkLeft = M(c, "StrafeLeft");
-            s.WalkRight = M(c, "StrafeRight");
-            s.WalkSpeed = 2f;
+            s.WalkLeft = M(c, "GuardStrafeLeft");          // generated with Meshy text-to-motion
+            s.WalkRight = M(c, "GuardStrafeLeft_Mirror");  // legs only, so mirroring is safe
+            s.WalkSpeed = 1f;
+
+            s.FreeIdle = M(c, "RelaxedIdle");
+            s.FreeWalk = M(c, "Walk");
+            s.FreeRun = M(c, "Run");
+            s.FreeSprint = M(c, "Sprint");
+            s.FreeWalkSpeed = 1.5f;
+            s.FreeRunSpeed = 5f;
+            s.FreeSprintSpeed = 8f;
             return s;
         }
     }

@@ -18,11 +18,18 @@ namespace Machina.EditorTools
 
         static readonly HashSet<string> Looping = new HashSet<string>
         {
-            "CombatIdle", "WalkForward", "WalkBack", "StrafeLeft", "StrafeRight"
+            "CombatIdle", "WalkForward", "WalkBack", "StrafeLeft", "StrafeRight",
+            "RelaxedIdle", "Walk", "Run", "Sprint", "GuardStrafeLeft"
+        };
+
+        /// <summary>Part of a clip to keep, as fractions of its length (cuts a start-up and stop).</summary>
+        static readonly Dictionary<string, Vector2> Trim = new Dictionary<string, Vector2>
+        {
+            { "GuardStrafeLeft", new Vector2(0.225f, 0.84f) },
         };
 
         /// <summary>Clips that also get a left/right mirrored copy named "Clip_Mirror".</summary>
-        static readonly HashSet<string> Mirrored = new HashSet<string> { "StandDodge" };
+        static readonly HashSet<string> Mirrored = new HashSet<string> { "StandDodge", "GuardStrafeLeft" };
 
         static bool IsFighterArt(string path) { return path.StartsWith(Root) && path.EndsWith(".fbx", System.StringComparison.OrdinalIgnoreCase); }
         static bool IsClipFile(string path) { return Path.GetFileNameWithoutExtension(path).Contains("@"); }
@@ -106,13 +113,24 @@ namespace Machina.EditorTools
 
         static ModelImporterClipAnimation Configure(ModelImporterClipAnimation source, string name, bool mirror)
         {
+            string baseName = mirror ? name.Replace("_Mirror", "") : name;
+            float first = source.firstFrame, last = source.lastFrame;
+            Vector2 trim;
+            if (Trim.TryGetValue(baseName, out trim))
+            {
+                float len = last - first;
+                last = first + len * trim.y;
+                first = first + len * trim.x;
+            }
+            bool loop = Looping.Contains(baseName);
             return new ModelImporterClipAnimation
             {
                 name = name,
                 takeName = source.takeName,
-                firstFrame = source.firstFrame,
-                lastFrame = source.lastFrame,
-                loopTime = Looping.Contains(name),
+                firstFrame = Mathf.Round(first),
+                lastFrame = Mathf.Round(last),
+                loopTime = loop,
+                loopPose = loop,
                 // Bake turning and height into the pose; let sideways travel go to root motion,
                 // which the fighters ignore (applyRootMotion is off).
                 lockRootRotation = true,

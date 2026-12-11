@@ -14,6 +14,8 @@ namespace Machina.Game
         public Color BaseColor = new Color(0.55f, 0.38f, 0.22f);  // wood
         /// <summary>Stances are screen-relative; a fighter facing the camera swings mirrored.</summary>
         public bool MirrorSides;
+        /// <summary>Locked on: guarded stance and strafing. Not locked: relaxed walk, run and sprint.</summary>
+        public bool LockedOn = true;
 
         Transform body;
         Transform bladePivot;

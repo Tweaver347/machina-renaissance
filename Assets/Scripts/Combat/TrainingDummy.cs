@@ -16,6 +16,8 @@ namespace Machina.Combat
         public DummyMode Mode;
         public int ReactionFrames = 15;          // 250 ms to read and match an incoming direction
         public int FeintChancePercent = 30;      // of heavies
+        public int AttackRestFrames = 150;       // at least 2.5 s between attacks, so fights flow in real time
+        public int AttackRestJitterFrames = 90;  // plus up to 1.5 s more
 
         uint rng;
         Stance guard = Stance.Top;
@@ -23,7 +25,7 @@ namespace Machina.Combat
         int seenFrames;
 
         // Attacker plan
-        int restFrames = 90;
+        int restFrames = 150;
         bool planFeint;
         bool feinted;
         int followUpIn = -1;
@@ -99,7 +101,7 @@ namespace Machina.Combat
                     guard = (Stance)Next(3);
                     input.Stance = guard;
                     input.Light = true;
-                    restFrames = 60 + Next(60);
+                    restFrames = AttackRestFrames + Next(AttackRestJitterFrames);
                 }
                 return;
             }
@@ -120,7 +122,7 @@ namespace Machina.Combat
             if (heavy) input.Heavy = true; else input.Light = true;
             planFeint = heavy && Next(100) < FeintChancePercent;
             feinted = false;
-            restFrames = 60 + Next(60);
+            restFrames = AttackRestFrames + Next(AttackRestJitterFrames);
         }
     }
 }

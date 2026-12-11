@@ -39,6 +39,8 @@ namespace Machina.Game
         public bool LockedOn;
         /// <summary>Tab, middle click or right stick click: toggle lock-on.</summary>
         public bool LockTogglePressed;
+        /// <summary>Left Shift or left stick click: sprint while not locked on.</summary>
+        public bool SprintHeld;
         /// <summary>Hold Left Alt while locked on to look around without changing stance.</summary>
         public bool FreeLookHeld;
         /// <summary>Mouse (or right stick) movement meant for the camera this frame.</summary>
@@ -53,6 +55,7 @@ namespace Machina.Game
             Move = new Vector2((d ? 1 : 0) - (a ? 1 : 0), (w ? 1 : 0) - (s ? 1 : 0));
 
             if (IsKeyDown(KeyCode.Tab) || MouseButtonDown(2)) LockTogglePressed = true;
+            SprintHeld = IsKey(KeyCode.LeftShift);
 
             // The mouse drives the camera when unlocked or while free look is held;
             // only a locked-on player flicks it to change stance.
@@ -155,6 +158,7 @@ namespace Machina.Game
                 case KeyCode.F2: return UnityEngine.InputSystem.Key.F2;
                 case KeyCode.LeftAlt: return UnityEngine.InputSystem.Key.LeftAlt;
                 case KeyCode.Tab: return UnityEngine.InputSystem.Key.Tab;
+                case KeyCode.LeftShift: return UnityEngine.InputSystem.Key.LeftShift;
                 case KeyCode.Escape: return UnityEngine.InputSystem.Key.Escape;
                 default: return UnityEngine.InputSystem.Key.None;
             }
@@ -182,6 +186,7 @@ namespace Machina.Game
 
             Vector2 stick = pad.leftStick.ReadValue();
             if (stick.sqrMagnitude > 0.04f) Move = stick;
+            if (pad.leftStickButton.isPressed) SprintHeld = true;
 
             if (pad.dpad.left.wasPressedThisFrame) Stance = Stance.Left;
             if (pad.dpad.up.wasPressedThisFrame) Stance = Stance.Top;
