@@ -453,10 +453,10 @@ namespace Machina.Game
             if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
             if (label == null)
             {
-                label = new GUIStyle(GUI.skin.label) { fontSize = 16, richText = true };
+                label = new GUIStyle(GUI.skin.label) { fontSize = 16, richText = true, wordWrap = false, clipping = TextClipping.Overflow };
                 big = new GUIStyle(label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
                 small = new GUIStyle(label) { fontSize = 13 };
-                inkName = new GUIStyle(label) { font = ParchmentHealthBar.InkFont, fontStyle = FontStyle.Bold, richText = false, alignment = TextAnchor.LowerLeft };
+                inkName = new GUIStyle(label) { font = ParchmentHealthBar.InkFont, fontStyle = FontStyle.Bold, richText = false, alignment = TextAnchor.LowerLeft, wordWrap = false, clipping = TextClipping.Overflow };
                 inkName.normal.textColor = Color.white;
                 inkNumber = new GUIStyle(inkName) { fontStyle = FontStyle.Normal, alignment = TextAnchor.LowerRight };
                 inkCentered = new GUIStyle(inkName) { alignment = TextAnchor.LowerCenter };
@@ -540,7 +540,7 @@ namespace Machina.Game
             GUI.DrawTexture(new Rect(c.x - s / 2f, c.y - s / 2f, s, s), white);
             GUI.matrix = m;
             GUI.color = Color.white;
-            if (inRange) GUI.Label(new Rect(c.x - 100f, c.y - s - 24f, 200f, 22f), "<color=#ffffffcc>Tab: lock on</color>", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter });
+            if (inRange) GUI.Label(new Rect(c.x - 100f, c.y - s - 24f, 200f, 22f), "<color=#ffffffcc>Tab: lock on</color>", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter, wordWrap = false, clipping = TextClipping.Overflow });
         }
 
         string ChainText()
@@ -563,7 +563,8 @@ namespace Machina.Game
             playerBar.Draw(r, player.Health, Config.MaxHealth);
 
             inkName.fontSize = inkNumber.fontSize = Mathf.RoundToInt(22f * ui);
-            var textRect = new Rect(r.x + w * 0.1f, r.y - 26f * ui, w * 0.8f, 30f * ui);
+            float th = inkName.CalcSize(new GUIContent(player.Name)).y;
+            var textRect = new Rect(r.x + w * 0.1f, r.y + 4f * ui - th, w * 0.8f, th);
             ParchmentHealthBar.OutlinedLabel(textRect, player.Name, inkName, Parchment, InkBrown);
             ParchmentHealthBar.OutlinedLabel(textRect, player.Health + " / " + Config.MaxHealth, inkNumber, Parchment, InkBrown);
 
@@ -591,9 +592,13 @@ namespace Machina.Game
             var r = new Rect(sp.x - w / 2f, Screen.height - sp.y - h, w, h);
             enemyBar.Draw(r, dummy.Health, Config.MaxHealth, alpha);
 
-            inkCentered.fontSize = Mathf.Max(11, Mathf.RoundToInt(17f * ui * scale));
-            ParchmentHealthBar.OutlinedLabel(new Rect(r.x - 60f, r.y - 22f * ui * scale, w + 120f, 24f * ui * scale),
-                dummy.Name + "  (" + dummyBrain.Mode + ")", inkCentered, new Color(Parchment.r, Parchment.g, Parchment.b, alpha), new Color(InkBrown.r, InkBrown.g, InkBrown.b, InkBrown.a * alpha));
+            // Size the label from the text itself so it never wraps or gets clipped at small scales.
+            inkCentered.fontSize = Mathf.Max(12, Mathf.RoundToInt(17f * ui * scale));
+            string enemyLabel = dummy.Name + "  (" + dummyBrain.Mode + ")";
+            Vector2 ts = inkCentered.CalcSize(new GUIContent(enemyLabel));
+            float lw = ts.x + 8f;
+            ParchmentHealthBar.OutlinedLabel(new Rect(sp.x - lw / 2f, r.y + 2f * scale - ts.y, lw, ts.y),
+                enemyLabel, inkCentered, new Color(Parchment.r, Parchment.g, Parchment.b, alpha), new Color(InkBrown.r, InkBrown.g, InkBrown.b, InkBrown.a * alpha));
         }
 
         void Bar(Rect r, float fill, Color color, string text)
