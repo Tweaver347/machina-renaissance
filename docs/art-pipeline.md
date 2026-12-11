@@ -21,10 +21,10 @@ All character art is original and was generated with Meshy (text to 3D, auto-rig
 
 | Combat state | Clip | Notes |
 | --- | --- | --- |
-| Guard left / top / right | ChargedSlash @0.36 / Block2 @0.33 / SwordParry @0.5 | held poses |
-| Light left / top / right | LeftSlash / Attack / RightSlash | |
-| Heavy left / top / right | ChargedSlash / HeavyOverheadSwing / ChargedUpwardSlash | heavy left winds up from the left guard |
-| Counter (unblockable) | ThrustSlash | |
+| Guard left / top / right | MechLightRight @0.24 / MechGuardTop / MechGuardRight | held poses; left guard is the cocked start of the light left |
+| Light left / top / right | MechLightRight / MechLightTop / MechLightLeft | heavy mech clips (Meshy text-to-motion); its left/right labels were swapped, so measured direction wins |
+| Heavy left / top / right | MechHeavyLeft / MechLightTop (slower) / MechHeavyRight | |
+| Counter (unblockable) | MechCounter | |
 | Block / parry reaction | Block1 / Block3 | |
 | Dodge left / right / back / forward | StandDodge (mirrored) / StandDodge / StepBack / RollDodge | |
 | Hit / parried stagger / guard break / defeated | HitReaction / HitReactionWaist / HitReaction (slow) / KnockDown | |

@@ -16,7 +16,7 @@ namespace Machina.EditorTools
     public static class FighterAssetBuilder
     {
         /// <summary>Bump when the clip mapping changes so existing assets rebuild on the next open.</summary>
-        const int Version = 4;
+        const int Version = 5;
         const string OutDir = "Assets/Resources/Fighters";
         const string ClipDir = "Assets/Art/Characters/IlLeone/Animations";
         const string LeoneModel = "Assets/Art/Characters/IlLeone/IlLeone.fbx";
@@ -32,7 +32,7 @@ namespace Machina.EditorTools
                 if (existing != null && existing.BuildVersion >= Version) return;
                 var clips = LoadClips();
                 // Wait until the newest clips have imported; the next reload tries again.
-                if (clips.ContainsKey("MechRun") && clips.ContainsKey("GuardStrafeLeft_Mirror")) Build();
+                if (clips.ContainsKey("MechHeavyRight") && clips.ContainsKey("GuardStrafeLeft_Mirror")) Build();
             };
         }
 
@@ -101,17 +101,19 @@ namespace Machina.EditorTools
             s.TargetHeight = height;
 
             s.Idle = M(c, "CombatIdle");
-            s.GuardLeft = M(c, "ChargedSlash", hold: 0.36f);      // blade cocked on the left
-            s.GuardTop = M(c, "Block2", hold: 0.33f);             // blade raised overhead
-            s.GuardRight = M(c, "SwordParry", hold: 0.5f);        // blade out on the right
+            // Heavy mech sword work made with Meshy text-to-motion. Each generated clip holds
+            // several swings; Start/Impact/End pick the one measured to come from that side.
+            s.GuardLeft = M(c, "MechLightRight", hold: 0.24f);     // blade cocked on the left
+            s.GuardTop = M(c, "MechGuardTop", hold: 0.5f);         // blade raised overhead
+            s.GuardRight = M(c, "MechGuardRight", hold: 0.5f);     // blade out on the right
 
-            s.LightLeft = M(c, "LeftSlash", start: 0.15f, impact: 0.41f);
-            s.LightTop = M(c, "Attack", start: 0.2f, impact: 0.37f);
-            s.LightRight = M(c, "RightSlash", start: 0.1f, impact: 0.33f);
-            s.HeavyLeft = M(c, "ChargedSlash", start: 0.36f, impact: 0.52f);   // starts from the left guard
-            s.HeavyTop = M(c, "HeavyOverheadSwing", start: 0.3f, impact: 0.8f);
-            s.HeavyRight = M(c, "ChargedUpwardSlash", start: 0.1f, impact: 0.31f);
-            s.Counter = M(c, "ThrustSlash", start: 0.1f, impact: 0.23f);
+            s.LightLeft = M(c, "MechLightRight", start: 0.24f, impact: 0.45f, end: 0.65f);  // left to right
+            s.LightTop = M(c, "MechLightTop", start: 0.12f, impact: 0.28f, end: 0.45f);
+            s.LightRight = M(c, "MechLightLeft", start: 0.08f, impact: 0.27f, end: 0.55f);  // right to left
+            s.HeavyLeft = M(c, "MechHeavyLeft", start: 0.29f, impact: 0.47f, end: 0.63f);
+            s.HeavyTop = M(c, "MechLightTop", start: 0.05f, impact: 0.28f, end: 0.5f);     // same chop, slower windup
+            s.HeavyRight = M(c, "MechHeavyRight", start: 0.4f, impact: 0.52f, end: 0.7f);
+            s.Counter = M(c, "MechCounter", start: 0.08f, impact: 0.24f, end: 0.55f);
 
             s.Block = M(c, "Block1", start: 0.2f, end: 0.45f, speed: 1.5f);
             s.Parry = M(c, "Block3", start: 0.15f, end: 0.6f, speed: 1.2f);
