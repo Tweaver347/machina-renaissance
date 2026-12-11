@@ -23,12 +23,6 @@ namespace Machina.Game
         public float DashDistance = 2.5f;
         public float DodgeOrbitDegrees = 35f;
 
-        [Header("Camera (addendum v1)")]
-        public float CamBack = 3.5f;
-        public float CamRight = 0.6f;
-        public float CamHeight = 1.8f;
-        public float CamFov = 60f;
-
         Duel duel;
         Fighter player;
         Fighter dummy;
@@ -37,6 +31,8 @@ namespace Machina.Game
         FighterView dummyView;
         readonly PlayerInputReader input = new PlayerInputReader();
         Camera cam;
+        CombatCamera combatCam;
+        readonly GuardReticle reticle = new GuardReticle();
 
         float accumulator;
         const float Step = 1f / CombatConfig.FramesPerSecond;
@@ -69,8 +65,16 @@ namespace Machina.Game
             playerView.transform.position = new Vector3(0, 0, -StartDistance);
             FaceEachOther();
 
+            combatCam.Player = playerView.transform;
+            combatCam.Target = dummyView.transform;
+            combatCam.Input = input;
+
             duel.AttackStarted += OnAttackStarted;
-            duel.Feinted += f => Log(f.Name + " feinted!", new Color(0.7f, 0.8f, 1f));
+            duel.Feinted += f =>
+            {
+                reticle.OnFeint(f, player);
+                Log(f.Name + " feinted!", new Color(0.7f, 0.8f, 1f));
+            };
             duel.DodgeStarted += OnDodgeStarted;
             duel.HitResolved += OnHitResolved;
             duel.WoundDownStarted += f => Log(f.Name + " is WOUND DOWN (out of stamina)", Color.gray);
@@ -116,7 +120,8 @@ namespace Machina.Game
                 cam = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            cam.fieldOfView = CamFov;
+            combatCam = cam.GetComponent<CombatCamera>();
+            if (combatCam == null) combatCam = cam.gameObject.AddComponent<CombatCamera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.45f, 0.6f, 0.8f);
         }
@@ -228,16 +233,6 @@ namespace Machina.Game
             dummyView.transform.rotation = Quaternion.LookRotation(-d);
         }
 
-        void LateUpdate()
-        {
-            if (cam == null || playerView == null) return;
-            var p = playerView.transform;
-            Vector3 target = dummyView.transform.position + Vector3.up * 1.3f;
-            Vector3 desired = p.position - p.forward * CamBack + p.right * CamRight + Vector3.up * CamHeight;
-            cam.transform.position = Vector3.Lerp(cam.transform.position, desired, 1f - Mathf.Exp(-10f * Time.deltaTime));
-            cam.transform.rotation = Quaternion.LookRotation(target - cam.transform.position);
-        }
-
         void HandleTrainingKeys()
         {
             if (input.ModeKeyPressed != 0)
@@ -253,12 +248,19 @@ namespace Machina.Game
                 dummy.Reset();
                 playerView.transform.position = new Vector3(0, 0, -StartDistance);
                 dodgeFrame = -1;
+                combatCam.Snap();
                 Log("Reset", Color.white);
             }
             if (input.HelpPressed)
             {
                 input.HelpPressed = false;
                 showHelp = !showHelp;
+            }
+            if (input.CueTogglePressed)
+            {
+                input.CueTogglePressed = false;
+                reticle.ShowParryCue = !reticle.ShowParryCue;
+                Log("Parry cue " + (reticle.ShowParryCue ? "on" : "off"), Color.white);
             }
             if (PlayerInputReader.EscapePressed())
             {
@@ -294,6 +296,8 @@ namespace Machina.Game
             var atkView = r.Attacker == player ? playerView : dummyView;
             string who = r.Attacker.Name;
             string kind = r.Attack.Kind.ToString().ToLower();
+            reticle.OnHit(r, player);
+            CameraFeedback(r);
             switch (r.Outcome)
             {
                 case HitOutcome.Hit:
@@ -326,8 +330,35 @@ namespace Machina.Game
             }
         }
 
+        /// <summary>Shake and punch-in scaled to how much the exchange matters.</summary>
+        void CameraFeedback(HitResult r)
+        {
+            bool heavy = r.Attack.Kind != AttackKind.Light;
+            bool playerHurt = r.Defender == player;
+            switch (r.Outcome)
+            {
+                case HitOutcome.Hit:
+                    combatCam.AddShake(playerHurt ? (heavy ? 0.6f : 0.35f) : (heavy ? 0.35f : 0.15f));
+                    if (heavy) combatCam.AddFovKick(3f);
+                    break;
+                case HitOutcome.GuardBreak:
+                case HitOutcome.Unblockable:
+                    combatCam.AddShake(0.65f);
+                    combatCam.AddFovKick(5f);
+                    break;
+                case HitOutcome.Blocked:
+                    combatCam.AddShake(heavy ? 0.25f : 0.12f);
+                    break;
+                case HitOutcome.Parried:
+                    combatCam.AddShake(0.3f);
+                    combatCam.AddFovKick(6f);
+                    break;
+            }
+        }
+
         void OnRoundReset()
         {
+            combatCam.Snap();
             playerView.transform.position = new Vector3(0, 0, -StartDistance);
             dodgeFrame = -1;
             Log("Fighters reset", Color.white);
@@ -360,9 +391,8 @@ namespace Machina.Game
             Bar(new Rect(20, Screen.height - 46, 320, 12), player.Stamina / (float)Config.MaxStamina, player.WoundDown ? Color.gray : new Color(0.9f, 0.8f, 0.2f), null);
             Bar(new Rect(Screen.width / 2 - 200, 20, 400, 18), dummy.Health / (float)Config.MaxHealth, new Color(0.8f, 0.15f, 0.15f), "Training Dummy (" + dummyBrain.Mode + ")  " + dummy.Health);
 
-            // Stance indicators over each fighter
-            StanceIndicator(player, playerView.transform.position + Vector3.up * 1.4f, 46f);
-            StanceIndicator(dummy, dummyView.transform.position + Vector3.up * 1.4f, 60f);
+            // Guard reticle on the locked-on opponent: both guards and every attack in flight
+            reticle.Draw(cam, player, dummy, dummyView.transform.position + Vector3.up * 1.35f, duel.Frame, Config, big);
 
             // Prompts
             if (player.CounterReady(duel.Frame))
@@ -390,9 +420,9 @@ namespace Machina.Game
             if (showHelp)
             {
                 GUI.color = new Color(0, 0, 0, 0.6f);
-                GUI.DrawTexture(new Rect(14, 14, 380, 300), white);
+                GUI.DrawTexture(new Rect(14, 14, 420, 430), white);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(24, 20, 370, 300),
+                GUI.Label(new Rect(24, 20, 410, 430),
                     "<b>Machina Renaissance - Il Leone training</b>\n" +
                     "Mouse flick / arrows: change stance (left, top, right)\n" +
                     "Left click: light   Hold left click: heavy\n" +
@@ -402,6 +432,15 @@ namespace Machina.Game
                     "W + Space: dash forward   WASD: move (locked on)\n" +
                     "After a parry, dodge toward the attack: counter\n" +
                     "Combo: Light, Light, Heavy (LLH) +50% if all land\n\n" +
+                    "Hold middle mouse / Alt: free look   Scroll: zoom\n\n" +
+                    "<b>Reading the reticle</b>\n" +
+                    "White arc: your guard (blue while blocking)\n" +
+                    "Red chevron closing in: incoming attack, touches on impact\n" +
+                    "  hollow = can still change side, solid = locked\n" +
+                    "  two chevrons = heavy, orange = unblockable (dodge)\n" +
+                    "Arc glows gold: parry now (F2 toggles this cue)\n" +
+                    "Red ticks inside: where the dummy is guarding\n" +
+                    "Gold chevron out: your attack (blue tick = feint deadline)\n\n" +
                     "1 Passive  2 Blocker  3 Attacker   R reset\n" +
                     "F1 hide help   Esc free the mouse", small);
             }
@@ -425,31 +464,5 @@ namespace Machina.Game
             if (text != null) GUI.Label(new Rect(r.x + 6, r.y - 22, r.width, 22), text, label);
         }
 
-        void StanceIndicator(Fighter f, Vector3 world, float radius)
-        {
-            Vector3 sp = cam.WorldToScreenPoint(world);
-            if (sp.z < 0) return;
-            Vector2 c = new Vector2(sp.x, Screen.height - sp.y);
-
-            for (int i = 0; i < 3; i++)
-            {
-                var s = (Stance)i;
-                Color col = new Color(1f, 1f, 1f, 0.18f);
-                if (f.GuardStance == s) col = f.BlockHeld ? new Color(0.4f, 0.7f, 1f, 0.95f) : new Color(1f, 1f, 1f, 0.8f);
-                if (f.Stance == s && f.Stance != f.GuardStance) col = new Color(1f, 1f, 0.5f, 0.6f);
-                if (f.State == FighterState.Windup && f.CurrentAttack.Direction == s)
-                {
-                    if (f.CurrentAttack.Unblockable) col = new Color(1f, 0.5f, 0f, 1f);
-                    else col = f.DirectionLocked ? new Color(1f, 0.1f, 0.1f, 1f) : new Color(1f, 0.45f, 0.45f, 0.9f);
-                }
-                GUI.color = col;
-                Rect r;
-                if (s == Stance.Left) r = new Rect(c.x - radius - 8, c.y - 22, 10, 44);
-                else if (s == Stance.Right) r = new Rect(c.x + radius - 2, c.y - 22, 10, 44);
-                else r = new Rect(c.x - 22, c.y - radius - 8, 44, 10);
-                GUI.DrawTexture(r, white);
-            }
-            GUI.color = Color.white;
-        }
     }
 }

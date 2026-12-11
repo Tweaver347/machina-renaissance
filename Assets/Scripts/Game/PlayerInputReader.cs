@@ -32,6 +32,15 @@ namespace Machina.Game
         public int ModeKeyPressed;                 // 1..3, 0 = none
         public bool ResetPressed;
         public bool HelpPressed;
+        public bool CueTogglePressed;              // F2: parry timing cue on/off
+
+        // Camera controls, read by CombatCamera. Never part of FighterInput.
+        /// <summary>Hold middle mouse or Left Alt (right stick click on a pad) to look around.</summary>
+        public bool FreeLookHeld;
+        /// <summary>Mouse (or right stick) movement this frame while free look is held.</summary>
+        public Vector2 LookDelta;
+        /// <summary>Scroll wheel this frame: positive zooms in.</summary>
+        public float Zoom;
 
         /// <summary>Call every rendered frame.</summary>
         public void Poll(float deltaTime)
@@ -39,8 +48,14 @@ namespace Machina.Game
             bool w = IsKey(KeyCode.W), a = IsKey(KeyCode.A), s = IsKey(KeyCode.S), d = IsKey(KeyCode.D);
             Move = new Vector2((d ? 1 : 0) - (a ? 1 : 0), (w ? 1 : 0) - (s ? 1 : 0));
 
-            // Stance: mouse flick or arrow keys
+            // Free look borrows the mouse, so stance flicks pause while it is held.
             Vector2 delta = MouseDelta();
+            FreeLookHeld = MouseButton(2) || IsKey(KeyCode.LeftAlt);
+            LookDelta = FreeLookHeld ? delta : Vector2.zero;
+            Zoom = ScrollDelta();
+            if (FreeLookHeld) { delta = Vector2.zero; flick = Vector2.zero; }
+
+            // Stance: mouse flick or arrow keys
             flick = flick * Mathf.Exp(-10f * deltaTime) + delta;
             if (flick.magnitude > MouseFlickPixels)
             {
@@ -86,6 +101,7 @@ namespace Machina.Game
             if (IsKeyDown(KeyCode.Alpha3)) ModeKeyPressed = 3;
             if (IsKeyDown(KeyCode.R)) ResetPressed = true;
             if (IsKeyDown(KeyCode.F1)) HelpPressed = true;
+            if (IsKeyDown(KeyCode.F2)) CueTogglePressed = true;
 
             PollGamepad(deltaTime);
         }
@@ -128,6 +144,8 @@ namespace Machina.Game
                 case KeyCode.Alpha2: return UnityEngine.InputSystem.Key.Digit2;
                 case KeyCode.Alpha3: return UnityEngine.InputSystem.Key.Digit3;
                 case KeyCode.F1: return UnityEngine.InputSystem.Key.F1;
+                case KeyCode.F2: return UnityEngine.InputSystem.Key.F2;
+                case KeyCode.LeftAlt: return UnityEngine.InputSystem.Key.LeftAlt;
                 case KeyCode.Escape: return UnityEngine.InputSystem.Key.Escape;
                 default: return UnityEngine.InputSystem.Key.None;
             }
@@ -141,8 +159,10 @@ namespace Machina.Game
         {
             var m = Mouse.current;
             if (m == null) return null;
-            return button == 0 ? m.leftButton : m.rightButton;
+            return button == 0 ? m.leftButton : button == 1 ? m.rightButton : m.middleButton;
         }
+        // Input System scroll is in pixels (120 per notch on Windows); normalise to notches.
+        static float ScrollDelta() { var m = Mouse.current; return m != null ? m.scroll.ReadValue().y / 120f : 0f; }
         static bool MouseButton(int button) { var b = MouseControl(button); return b != null && b.isPressed; }
         static bool MouseButtonDown(int button) { var b = MouseControl(button); return b != null && b.wasPressedThisFrame; }
 
@@ -158,7 +178,12 @@ namespace Machina.Game
             if (pad.dpad.up.wasPressedThisFrame) Stance = Stance.Top;
             if (pad.dpad.right.wasPressedThisFrame) Stance = Stance.Right;
             Vector2 right = pad.rightStick.ReadValue();
-            if (right.magnitude > 0.7f)
+            if (pad.rightStickButton.isPressed)
+            {
+                FreeLookHeld = true;
+                LookDelta += right * 600f * deltaTime;   // stick reads as "pixels" for the camera
+            }
+            else if (right.magnitude > 0.7f)
             {
                 if (Mathf.Abs(right.x) > Mathf.Abs(right.y)) Stance = right.x < 0 ? Stance.Left : Stance.Right;
                 else if (right.y > 0) Stance = Stance.Top;
@@ -183,6 +208,7 @@ namespace Machina.Game
         static Vector2 MouseDelta() { return new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 20f; }
         static bool MouseButton(int button) { return Input.GetMouseButton(button); }
         static bool MouseButtonDown(int button) { return Input.GetMouseButtonDown(button); }
+        static float ScrollDelta() { return Input.mouseScrollDelta.y; }
         void PollGamepad(float deltaTime) { }
 #endif
 
