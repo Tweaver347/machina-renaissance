@@ -353,7 +353,7 @@ namespace Machina.Game
                 rate += w[i] * (speed / Mathf.Max(0.1f, speeds[i])) / Mathf.Max(0.2f, freeMoves[i].Length);
                 total += w[i];
             }
-            if (total > 0f) freePhase = Mathf.Repeat(freePhase + dt * rate / total, 1f);
+            if (total > 0f) freePhase = Mathf.Repeat(freePhase + dt * set.StrideRate * rate / total, 1f);
 
             for (int i = 0; i < 4; i++)
             {
@@ -382,7 +382,7 @@ namespace Machina.Game
                 if (w[i] > w[dominant]) dominant = i;
             }
             float cycle = walkMoves[dominant].IsSet ? Mathf.Max(0.2f, walkMoves[dominant].Length) : 1f;
-            walkPhase = Mathf.Repeat(walkPhase + dt * (speed / Mathf.Max(0.1f, set.WalkSpeed)) / cycle, 1f);
+            walkPhase = Mathf.Repeat(walkPhase + dt * set.StrideRate * (speed / Mathf.Max(0.1f, set.WalkSpeed)) / cycle, 1f);
 
             for (int i = 0; i < 4; i++)
             {

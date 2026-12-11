@@ -16,7 +16,7 @@ namespace Machina.EditorTools
     public static class FighterAssetBuilder
     {
         /// <summary>Bump when the clip mapping changes so existing assets rebuild on the next open.</summary>
-        const int Version = 2;
+        const int Version = 3;
         const string OutDir = "Assets/Resources/Fighters";
         const string ClipDir = "Assets/Art/Characters/IlLeone/Animations";
         const string LeoneModel = "Assets/Art/Characters/IlLeone/IlLeone.fbx";
@@ -134,9 +134,10 @@ namespace Machina.EditorTools
             s.FreeWalk = M(c, "Walk");
             s.FreeRun = M(c, "Run");
             s.FreeSprint = M(c, "Sprint");
-            s.FreeWalkSpeed = 1.5f;
-            s.FreeRunSpeed = 5f;
-            s.FreeSprintSpeed = 8f;
+            s.FreeWalkSpeed = 1.2f;   // match DuelDirector's ground speeds
+            s.FreeRunSpeed = 3.6f;
+            s.FreeSprintSpeed = 5.5f;
+            s.StrideRate = 0.8f;      // slower, longer strides read as heavy
             return s;
         }
     }
