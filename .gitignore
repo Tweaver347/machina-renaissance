@@ -41,6 +41,7 @@
 ExportedObj/
 .consulo/
 *.csproj
+!/Tools/**/*.csproj
 *.unityproj
 *.sln
 *.slnx
@@ -136,3 +137,7 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Plain .NET build output of the core test project
+/Tools/**/bin/
+/Tools/**/obj/
