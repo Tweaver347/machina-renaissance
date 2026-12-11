@@ -68,6 +68,9 @@ namespace Machina.Game
             Part(PrimitiveType.Cube, view.bladePivot, new Vector3(0, 0, 0.02f), new Vector3(0.3f, 0.06f, 0.06f), accent);
 
             view.bodyRenderers = new[] { torso.GetComponent<Renderer>(), head.GetComponent<Renderer>() };
+            view.allRenderers = root.GetComponentsInChildren<Renderer>();
+            view.baseColors = new Color[view.allRenderers.Length];
+            for (int i = 0; i < view.allRenderers.Length; i++) view.baseColors[i] = view.allRenderers[i].material.color;
             return view;
         }
 
@@ -81,7 +84,10 @@ namespace Machina.Game
             FitModel(model.transform, animator, set);
             AttachWeapon(animator, set);
 
-            modelRenderers = model.GetComponentsInChildren<Renderer>();
+            modelRenderers = body.GetComponentsInChildren<Renderer>(); // model and weapon
+            allRenderers = modelRenderers;
+            bodyRenderers = new Renderer[0];
+            baseColors = new Color[0];
             tintBlock = new MaterialPropertyBlock();
             rigAnimator = animator.gameObject.AddComponent<FighterAnimator>();
             rigAnimator.Init(Fighter, set, this);
@@ -155,6 +161,47 @@ namespace Machina.Game
             if (rigAnimator != null) rigAnimator.OnHitResolved(r);
         }
 
+        Renderer[] allRenderers;
+        Color[] baseColors;
+        float opacity = 1f, targetOpacity = 1f;
+        bool fadeMode;
+
+        /// <summary>Fade the whole fighter, e.g. so the locked-on player never hides an attack.</summary>
+        public void SetOpacity(float value)
+        {
+            targetOpacity = Mathf.Clamp01(value);
+        }
+
+        /// <summary>Switch the Built-in Standard material between opaque and fade rendering.</summary>
+        static void SetFade(Material m, bool fade)
+        {
+            m.SetFloat("_Mode", fade ? 2f : 0f);
+            m.SetInt("_SrcBlend", (int)(fade ? UnityEngine.Rendering.BlendMode.SrcAlpha : UnityEngine.Rendering.BlendMode.One));
+            m.SetInt("_DstBlend", (int)(fade ? UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha : UnityEngine.Rendering.BlendMode.Zero));
+            m.SetInt("_ZWrite", fade ? 0 : 1);
+            if (fade) m.EnableKeyword("_ALPHABLEND_ON"); else m.DisableKeyword("_ALPHABLEND_ON");
+            m.renderQueue = fade ? (int)UnityEngine.Rendering.RenderQueue.Transparent : -1;
+        }
+
+        void ApplyOpacity()
+        {
+            opacity = Mathf.MoveTowards(opacity, targetOpacity, Time.deltaTime * 4f);
+            bool wantFade = opacity < 0.995f;
+            if (wantFade != fadeMode)
+            {
+                fadeMode = wantFade;
+                foreach (var r in allRenderers) SetFade(r.material, fadeMode);
+            }
+            for (int i = 0; i < allRenderers.Length; i++)
+            {
+                var r = allRenderers[i];
+                bool isBody = System.Array.IndexOf(bodyRenderers, r) >= 0;
+                Color c = isBody ? r.material.color : baseColors[i];
+                c.a = opacity;
+                r.material.color = c;
+            }
+        }
+
         static Transform Part(PrimitiveType type, Transform parent, Vector3 pos, Vector3 scale, Color color)
         {
             var go = GameObject.CreatePrimitive(type);
@@ -193,6 +240,7 @@ namespace Machina.Game
                 c = Color.Lerp(c, flashColor, Mathf.Clamp01(flashTime / 0.25f));
             }
             foreach (var r in bodyRenderers) r.material.color = c;
+            ApplyOpacity();
 
             // Collapse when defeated
             collapse = Mathf.MoveTowards(collapse, Fighter.State == FighterState.Defeated ? 1f : 0f, Time.deltaTime * 3f);
@@ -207,6 +255,15 @@ namespace Machina.Game
         /// <summary>Textured models keep their colours; states and hits show as a tint over them.</summary>
         void UpdateRigTint()
         {
+            opacity = Mathf.MoveTowards(opacity, targetOpacity, Time.deltaTime * 4f);
+            bool wantFade = opacity < 0.995f;
+            if (wantFade != fadeMode)
+            {
+                fadeMode = wantFade;
+                foreach (var r in modelRenderers)
+                    if (r != null) foreach (var m in r.materials) SetFade(m, fadeMode);
+            }
+
             Color c = Color.white;
             if (Fighter.WoundDown) c = new Color(0.6f, 0.6f, 0.6f);
             if (Fighter.State == FighterState.Windup && Fighter.CurrentAttack.Unblockable) c = new Color(1f, 0.6f, 0.3f);
@@ -216,6 +273,7 @@ namespace Machina.Game
                 flashTime -= Time.deltaTime;
                 c = Color.Lerp(c, flashColor, Mathf.Clamp01(flashTime / 0.25f));
             }
+            c.a = opacity;
             foreach (var r in modelRenderers)
             {
                 if (r == null) continue;

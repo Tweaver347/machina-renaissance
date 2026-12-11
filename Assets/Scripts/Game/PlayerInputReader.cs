@@ -34,10 +34,14 @@ namespace Machina.Game
         public bool HelpPressed;
         public bool CueTogglePressed;              // F2: parry timing cue on/off
 
-        // Camera controls, read by CombatCamera. Never part of FighterInput.
-        /// <summary>Hold middle mouse or Left Alt (right stick click on a pad) to look around.</summary>
+        // Camera controls, read by CombatCamera and DuelDirector. Never part of FighterInput.
+        /// <summary>Set by DuelDirector. Unlocked, the mouse turns the camera instead of the stance.</summary>
+        public bool LockedOn;
+        /// <summary>Tab, middle click or right stick click: toggle lock-on.</summary>
+        public bool LockTogglePressed;
+        /// <summary>Hold Left Alt while locked on to look around without changing stance.</summary>
         public bool FreeLookHeld;
-        /// <summary>Mouse (or right stick) movement this frame while free look is held.</summary>
+        /// <summary>Mouse (or right stick) movement meant for the camera this frame.</summary>
         public Vector2 LookDelta;
         /// <summary>Scroll wheel this frame: positive zooms in.</summary>
         public float Zoom;
@@ -48,12 +52,16 @@ namespace Machina.Game
             bool w = IsKey(KeyCode.W), a = IsKey(KeyCode.A), s = IsKey(KeyCode.S), d = IsKey(KeyCode.D);
             Move = new Vector2((d ? 1 : 0) - (a ? 1 : 0), (w ? 1 : 0) - (s ? 1 : 0));
 
-            // Free look borrows the mouse, so stance flicks pause while it is held.
+            if (IsKeyDown(KeyCode.Tab) || MouseButtonDown(2)) LockTogglePressed = true;
+
+            // The mouse drives the camera when unlocked or while free look is held;
+            // only a locked-on player flicks it to change stance.
             Vector2 delta = MouseDelta();
-            FreeLookHeld = MouseButton(2) || IsKey(KeyCode.LeftAlt);
-            LookDelta = FreeLookHeld ? delta : Vector2.zero;
+            FreeLookHeld = LockedOn && IsKey(KeyCode.LeftAlt);
+            bool mouseIsCamera = !LockedOn || FreeLookHeld;
+            LookDelta = mouseIsCamera ? delta : Vector2.zero;
             Zoom = ScrollDelta();
-            if (FreeLookHeld) { delta = Vector2.zero; flick = Vector2.zero; }
+            if (mouseIsCamera) { delta = Vector2.zero; flick = Vector2.zero; }
 
             // Stance: mouse flick or arrow keys
             flick = flick * Mathf.Exp(-10f * deltaTime) + delta;
@@ -146,6 +154,7 @@ namespace Machina.Game
                 case KeyCode.F1: return UnityEngine.InputSystem.Key.F1;
                 case KeyCode.F2: return UnityEngine.InputSystem.Key.F2;
                 case KeyCode.LeftAlt: return UnityEngine.InputSystem.Key.LeftAlt;
+                case KeyCode.Tab: return UnityEngine.InputSystem.Key.Tab;
                 case KeyCode.Escape: return UnityEngine.InputSystem.Key.Escape;
                 default: return UnityEngine.InputSystem.Key.None;
             }
@@ -178,9 +187,9 @@ namespace Machina.Game
             if (pad.dpad.up.wasPressedThisFrame) Stance = Stance.Top;
             if (pad.dpad.right.wasPressedThisFrame) Stance = Stance.Right;
             Vector2 right = pad.rightStick.ReadValue();
-            if (pad.rightStickButton.isPressed)
+            if (pad.rightStickButton.wasPressedThisFrame) LockTogglePressed = true;
+            if (!LockedOn)
             {
-                FreeLookHeld = true;
                 LookDelta += right * 600f * deltaTime;   // stick reads as "pixels" for the camera
             }
             else if (right.magnitude > 0.7f)
