@@ -109,6 +109,26 @@ namespace Machina.Game
 
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;
+            started = true;
+        }
+
+        // Survives a script reload (Unity serializes it), unlike the duel and fighters.
+        [SerializeField, HideInInspector] bool started;
+
+        /// <summary>
+        /// Editing a script during Play mode makes Unity reload scripts. The duel, the fighters and
+        /// the event wiring are plain C# objects Unity doesn't serialize, so they came back null and
+        /// Update threw a NullReferenceException every frame. They can't be rebuilt in place (the
+        /// arena and fighter models are still in the scene), so stop cleanly and say what to do.
+        /// Unity calls OnEnable again right after the reload, before the next Update.
+        /// </summary>
+        void OnEnable()
+        {
+            if (!started || duel != null) return;
+            Debug.LogWarning("Machina: scripts were reloaded during Play mode, so the training duel lost its state and has stopped. " +
+                             "Exit and re-enter Play mode to continue. To avoid this, set Preferences > General > " +
+                             "Script Changes While Playing to \"Recompile After Finished Playing\".", this);
+            enabled = false;
         }
 
         void BuildArena()
@@ -154,8 +174,6 @@ namespace Machina.Game
 
         void Update()
         {
-            if (LostStateAfterReload()) return;
-
             input.LockedOn = lockedOn;
             input.Poll(Time.deltaTime);
             HandleTrainingKeys();
@@ -170,22 +188,6 @@ namespace Machina.Game
                 accumulator -= Step;
                 SimulateFrame();
             }
-        }
-
-        /// <summary>
-        /// Editing a script during Play mode makes Unity reload scripts. The fighters, the duel and
-        /// the event wiring are plain C# objects Unity doesn't serialize, so they come back null and
-        /// every frame threw a NullReferenceException. They can't be rebuilt in place (the arena and
-        /// the fighter models are still in the scene), so stop cleanly and say what to do instead.
-        /// </summary>
-        bool LostStateAfterReload()
-        {
-            if (duel != null && player != null && dummy != null && playerView != null && dummyView != null) return false;
-            Debug.LogWarning("Machina: scripts were reloaded during Play mode, so the training duel lost its state and has stopped. " +
-                             "Exit and re-enter Play mode to continue. To avoid this, set Preferences > General > " +
-                             "Script Changes While Playing to \"Recompile After Finished Playing\".", this);
-            enabled = false;
-            return true;
         }
 
         void SimulateFrame()
