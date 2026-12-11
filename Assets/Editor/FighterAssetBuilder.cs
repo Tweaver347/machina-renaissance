@@ -16,7 +16,7 @@ namespace Machina.EditorTools
     public static class FighterAssetBuilder
     {
         /// <summary>Bump when the clip mapping changes so existing assets rebuild on the next open.</summary>
-        const int Version = 5;
+        const int Version = 6;
         const string OutDir = "Assets/Resources/Fighters";
         const string ClipDir = "Assets/Art/Characters/IlLeone/Animations";
         const string LeoneModel = "Assets/Art/Characters/IlLeone/IlLeone.fbx";
@@ -137,9 +137,9 @@ namespace Machina.EditorTools
             // clip's playback rate (its step cadence); the Free*Speed values are the ground
             // speeds where each clip takes over and must match DuelDirector's.
             s.FreeIdle = M(c, "MechIdle");
-            s.FreeWalk = M(c, "MechWalk", speed: 2.2f);
-            s.FreeRun = M(c, "MechRun", speed: 2.2f);
-            s.FreeSprint = M(c, "MechRun", speed: 3f);
+            s.FreeWalk = M(c, "MechWalk", speed: 3.4f);    // clip root motion 0.29 m/s: feet match 1 m/s
+            s.FreeRun = M(c, "MechRun", speed: 2.8f);      // clip root motion 1.06 m/s: feet match 3 m/s
+            s.FreeSprint = M(c, "MechRun", speed: 3.8f);   // 4 m/s of stride at 4.5 m/s: slight slide, still heavy
             s.FreeWalkSpeed = 1f;
             s.FreeRunSpeed = 3f;
             s.FreeSprintSpeed = 4.5f;
