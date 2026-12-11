@@ -3,8 +3,9 @@ using UnityEngine;
 namespace Machina.Game
 {
     /// <summary>
-    /// Lets the prototype run from any scene, including a brand-new empty one: if no
-    /// <see cref="DuelDirector"/> exists when a scene loads, one is created and builds the arena.
+    /// Lets the prototype run from any scene, including a brand-new empty one: if the scene has
+    /// neither a <see cref="DuelDirector"/> nor a <see cref="MainMenu"/>, the main menu is built.
+    /// Drop a DuelDirector into a scene to skip straight to training while iterating on combat.
     /// </summary>
     public static class GameBootstrap
     {
@@ -12,7 +13,8 @@ namespace Machina.Game
         static void Boot()
         {
             if (Object.FindAnyObjectByType<DuelDirector>() != null) return;
-            new GameObject("Machina Duel").AddComponent<DuelDirector>();
+            if (Object.FindAnyObjectByType<MainMenu>() != null) return;
+            new GameObject("Machina Main Menu").AddComponent<MainMenu>();
         }
     }
 }
