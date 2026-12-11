@@ -1,0 +1,455 @@
+using System.Collections.Generic;
+using Machina.Combat;
+using UnityEngine;
+
+namespace Machina.Game
+{
+    /// <summary>
+    /// Runs the offline training duel: builds a placeholder arena, steps the deterministic
+    /// <see cref="Duel"/> at a fixed 60 fps, moves the fighters, drives the camera and draws the HUD.
+    /// Everything that decides who wins an exchange lives in Machina.Combat; this class only
+    /// feeds it input and shows the result.
+    /// </summary>
+    public sealed class DuelDirector : MonoBehaviour
+    {
+        public CombatConfig Config = new CombatConfig();
+        public DummyMode StartMode = DummyMode.Attacker;
+
+        [Header("Movement (placeholder values)")]
+        public float WalkSpeed = 3f;           // locked-on walk; addendum's 5 m/s is unlocked run
+        public float MinDistance = 1.3f;
+        public float StartDistance = 2.2f;
+        public float DodgeDistance = 2f;
+        public float DashDistance = 2.5f;
+        public float DodgeOrbitDegrees = 35f;
+
+        [Header("Camera (addendum v1)")]
+        public float CamBack = 3.5f;
+        public float CamRight = 0.6f;
+        public float CamHeight = 1.8f;
+        public float CamFov = 60f;
+
+        Duel duel;
+        Fighter player;
+        Fighter dummy;
+        TrainingDummy dummyBrain;
+        FighterView playerView;
+        FighterView dummyView;
+        readonly PlayerInputReader input = new PlayerInputReader();
+        Camera cam;
+
+        float accumulator;
+        const float Step = 1f / CombatConfig.FramesPerSecond;
+
+        // Dodge motion (visual and positional; the combat core only knows distance)
+        Vector3 dodgeFrom;
+        Vector3 dodgeTo;
+        int dodgeFrames;
+        int dodgeFrame = -1;
+
+        bool showHelp = true;
+        readonly List<LogLine> log = new List<LogLine>();
+        struct LogLine { public string Text; public Color Color; public float Time; }
+
+        // ------------------------------------------------------------------ setup
+
+        void Start()
+        {
+            BuildArena();
+
+            player = new Fighter("Il Leone", Config, ComboBook.IlLeone());
+            dummy = new Fighter("Training Dummy", Config, new ComboBook());
+            duel = new Duel(Config, player, dummy);
+            dummyBrain = new TrainingDummy(StartMode);
+
+            playerView = FighterView.Build("Il Leone", player, new Color(0.55f, 0.38f, 0.22f), new Color(0.85f, 0.65f, 0.2f), true);
+            dummyView = FighterView.Build("Training Dummy", dummy, new Color(0.8f, 0.72f, 0.45f), new Color(0.6f, 0.1f, 0.1f), false);
+            dummyView.MirrorSides = true; // faces the camera, so its left is screen right
+            dummyView.transform.position = Vector3.zero;
+            playerView.transform.position = new Vector3(0, 0, -StartDistance);
+            FaceEachOther();
+
+            duel.AttackStarted += OnAttackStarted;
+            duel.Feinted += f => Log(f.Name + " feinted!", new Color(0.7f, 0.8f, 1f));
+            duel.DodgeStarted += OnDodgeStarted;
+            duel.HitResolved += OnHitResolved;
+            duel.WoundDownStarted += f => Log(f.Name + " is WOUND DOWN (out of stamina)", Color.gray);
+            duel.Defeated += f => Log(f.Name + " is disabled! Resetting...", Color.red);
+            duel.RoundReset += OnRoundReset;
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
+        void BuildArena()
+        {
+            if (Object.FindAnyObjectByType<Light>() == null)
+            {
+                var sun = new GameObject("Sun").AddComponent<Light>();
+                sun.type = LightType.Directional;
+                sun.intensity = 1.1f;
+                sun.transform.rotation = Quaternion.Euler(50, -30, 0);
+            }
+
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            floor.name = "Arena Floor";
+            floor.transform.localScale = new Vector3(24f, 0.05f, 24f);
+            floor.transform.position = new Vector3(0, -0.05f, 0);
+            floor.GetComponent<Renderer>().material.color = new Color(0.76f, 0.66f, 0.48f); // sand
+
+            // A ring of pillars as a stand-in coliseum wall.
+            for (int i = 0; i < 16; i++)
+            {
+                float ang = i * Mathf.PI * 2f / 16f;
+                var pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                pillar.name = "Pillar";
+                pillar.transform.position = new Vector3(Mathf.Cos(ang) * 11f, 2f, Mathf.Sin(ang) * 11f);
+                pillar.transform.localScale = new Vector3(0.8f, 2f, 0.8f);
+                pillar.GetComponent<Renderer>().material.color = new Color(0.85f, 0.82f, 0.75f);
+            }
+
+            cam = Camera.main;
+            if (cam == null)
+            {
+                var camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                cam = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            cam.fieldOfView = CamFov;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.45f, 0.6f, 0.8f);
+        }
+
+        // ------------------------------------------------------------------ loop
+
+        void Update()
+        {
+            input.Poll(Time.deltaTime);
+            HandleTrainingKeys();
+
+            accumulator += Mathf.Min(Time.deltaTime, 0.25f);
+            while (accumulator >= Step)
+            {
+                accumulator -= Step;
+                SimulateFrame();
+            }
+        }
+
+        void SimulateFrame()
+        {
+            var playerInput = input.Consume();
+            var dummyInput = dummyBrain.Think(dummy, player);
+
+            duel.DistanceCm = Mathf.RoundToInt(Vector3.Distance(playerView.transform.position, dummyView.transform.position) * 100f);
+            duel.Tick(playerInput, dummyInput);
+
+            MovePlayer();
+            FaceEachOther();
+        }
+
+        void MovePlayer()
+        {
+            var p = playerView.transform;
+            Vector3 target = dummyView.transform.position;
+
+            if (dodgeFrame >= 0)
+            {
+                dodgeFrame++;
+                float t = Mathf.Clamp01(dodgeFrame / (float)dodgeFrames);
+                t = 1f - (1f - t) * (1f - t); // ease out
+                p.position = Vector3.Lerp(dodgeFrom, dodgeTo, t);
+                if (dodgeFrame >= dodgeFrames) dodgeFrame = -1;
+                return;
+            }
+
+            float speed;
+            switch (player.State)
+            {
+                case FighterState.Idle: speed = player.BlockHeld ? WalkSpeed * 0.6f : WalkSpeed; break;
+                case FighterState.Windup:
+                case FighterState.Recovery: speed = WalkSpeed * 0.3f; break;
+                default: speed = 0f; break;
+            }
+
+            Vector3 toTarget = target - p.position; toTarget.y = 0;
+            Vector3 fwd = toTarget.normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, fwd);
+            Vector3 move = (right * input.Move.x + fwd * input.Move.y);
+            if (move.sqrMagnitude > 1f) move.Normalize();
+            Vector3 next = p.position + move * speed * Step;
+
+            // Keep a minimum gap and stay inside the arena.
+            Vector3 offset = next - target; offset.y = 0;
+            if (offset.magnitude < MinDistance) next = target + offset.normalized * MinDistance;
+            if (next.magnitude > 9.5f) next = next.normalized * 9.5f;
+            p.position = next;
+        }
+
+        void StartDodgeMotion(DodgeDirection dir, int frames, bool counter)
+        {
+            var p = playerView.transform;
+            Vector3 target = dummyView.transform.position;
+            Vector3 offset = p.position - target; offset.y = 0;
+            Vector3 fwd = -offset.normalized;
+            dodgeFrom = p.position;
+
+            switch (dir)
+            {
+                case DodgeDirection.Left:
+                case DodgeDirection.Right:
+                {
+                    // Sidestep around the target so distance (and range) is kept.
+                    float sign = dir == DodgeDirection.Left ? 1f : -1f;
+                    float degrees = counter ? DodgeOrbitDegrees * 0.6f : DodgeOrbitDegrees;
+                    dodgeTo = target + Quaternion.Euler(0, sign * degrees, 0) * offset;
+                    break;
+                }
+                case DodgeDirection.Back:
+                    dodgeTo = counter ? p.position : p.position - fwd * DodgeDistance;
+                    break;
+                default:
+                {
+                    float gap = Mathf.Max(MinDistance, offset.magnitude - DashDistance);
+                    dodgeTo = target - fwd * gap;
+                    break;
+                }
+            }
+            dodgeFrames = frames;
+            dodgeFrame = 0;
+        }
+
+        void FaceEachOther()
+        {
+            Vector3 a = playerView.transform.position, b = dummyView.transform.position;
+            Vector3 d = b - a; d.y = 0;
+            if (d.sqrMagnitude < 0.0001f) return;
+            playerView.transform.rotation = Quaternion.LookRotation(d);
+            dummyView.transform.rotation = Quaternion.LookRotation(-d);
+        }
+
+        void LateUpdate()
+        {
+            if (cam == null || playerView == null) return;
+            var p = playerView.transform;
+            Vector3 target = dummyView.transform.position + Vector3.up * 1.3f;
+            Vector3 desired = p.position - p.forward * CamBack + p.right * CamRight + Vector3.up * CamHeight;
+            cam.transform.position = Vector3.Lerp(cam.transform.position, desired, 1f - Mathf.Exp(-10f * Time.deltaTime));
+            cam.transform.rotation = Quaternion.LookRotation(target - cam.transform.position);
+        }
+
+        void HandleTrainingKeys()
+        {
+            if (input.ModeKeyPressed != 0)
+            {
+                dummyBrain.Mode = (DummyMode)(input.ModeKeyPressed - 1);
+                Log("Dummy mode: " + dummyBrain.Mode, Color.white);
+                input.ModeKeyPressed = 0;
+            }
+            if (input.ResetPressed)
+            {
+                input.ResetPressed = false;
+                player.Reset();
+                dummy.Reset();
+                playerView.transform.position = new Vector3(0, 0, -StartDistance);
+                dodgeFrame = -1;
+                Log("Reset", Color.white);
+            }
+            if (input.HelpPressed)
+            {
+                input.HelpPressed = false;
+                showHelp = !showHelp;
+            }
+            if (PlayerInputReader.EscapePressed())
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            else if (Cursor.lockState != CursorLockMode.Locked && PlayerInputReader.AnyMouseClick())
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+
+        // ------------------------------------------------------------------ combat events
+
+        void OnAttackStarted(Fighter f, AttackInfo a)
+        {
+            if (a.FinishesCombo != null && f == player)
+                Log(a.FinisherBonus ? a.FinishesCombo + " finisher: +" + Config.FinisherBonusPercent + "% damage!" : a.FinishesCombo + " finisher (no bonus: an earlier hit missed)",
+                    a.FinisherBonus ? new Color(1f, 0.85f, 0.2f) : new Color(0.8f, 0.7f, 0.5f));
+            if (a.Kind == AttackKind.Counter) Log(f.Name + " COUNTER-ATTACK (unblockable, dodge it!)", new Color(1f, 0.5f, 0.1f));
+        }
+
+        void OnDodgeStarted(Fighter f, DodgeDirection dir, bool counter)
+        {
+            if (f != player) return;
+            StartDodgeMotion(dir, counter ? Config.CounterWindupFrames : Config.DodgeFrames, counter);
+        }
+
+        void OnHitResolved(HitResult r)
+        {
+            var view = r.Defender == player ? playerView : dummyView;
+            var atkView = r.Attacker == player ? playerView : dummyView;
+            string who = r.Attacker.Name;
+            string kind = r.Attack.Kind.ToString().ToLower();
+            switch (r.Outcome)
+            {
+                case HitOutcome.Hit:
+                    view.Flash(Color.red);
+                    Log(who + " " + kind + " " + r.Attack.Direction + " hits for " + r.DamageDealt, new Color(1f, 0.5f, 0.5f));
+                    break;
+                case HitOutcome.Unblockable:
+                    view.Flash(new Color(1f, 0.4f, 0f));
+                    Log("Counter lands for " + r.DamageDealt + "!", new Color(1f, 0.6f, 0.2f));
+                    break;
+                case HitOutcome.GuardBreak:
+                    view.Flash(Color.magenta);
+                    Log("GUARD BREAK (wound down) - " + r.DamageDealt, Color.magenta);
+                    break;
+                case HitOutcome.Blocked:
+                    view.Flash(new Color(0.3f, 0.6f, 1f));
+                    Log(r.Defender.Name + " blocked " + r.Attack.Direction + " (" + r.DamageDealt + " chip)", new Color(0.6f, 0.8f, 1f));
+                    break;
+                case HitOutcome.Parried:
+                    view.Flash(Color.white, 0.4f);
+                    atkView.Flash(Color.yellow, 0.4f);
+                    Log(r.Defender.Name + " PARRIED! Dodge " + StanceUtil.CounterDodgeFor(r.Attack.Direction) + " to counter", Color.yellow);
+                    break;
+                case HitOutcome.Dodged:
+                    Log(r.Defender.Name + " dodged", new Color(0.7f, 1f, 0.7f));
+                    break;
+                case HitOutcome.Miss:
+                    Log(who + " missed (out of range)", Color.gray);
+                    break;
+            }
+        }
+
+        void OnRoundReset()
+        {
+            playerView.transform.position = new Vector3(0, 0, -StartDistance);
+            dodgeFrame = -1;
+            Log("Fighters reset", Color.white);
+        }
+
+        void Log(string text, Color color)
+        {
+            log.Add(new LogLine { Text = text, Color = color, Time = Time.time });
+            if (log.Count > 7) log.RemoveAt(0);
+        }
+
+        // ------------------------------------------------------------------ HUD (IMGUI placeholder)
+
+        static Texture2D white;
+        GUIStyle label, big, small;
+
+        void OnGUI()
+        {
+            if (duel == null) return;
+            if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
+            if (label == null)
+            {
+                label = new GUIStyle(GUI.skin.label) { fontSize = 16, richText = true };
+                big = new GUIStyle(label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                small = new GUIStyle(label) { fontSize = 13 };
+            }
+
+            // Bars
+            Bar(new Rect(20, Screen.height - 70, 320, 18), player.Health / (float)Config.MaxHealth, new Color(0.8f, 0.15f, 0.15f), "Il Leone  " + player.Health + " / " + Config.MaxHealth);
+            Bar(new Rect(20, Screen.height - 46, 320, 12), player.Stamina / (float)Config.MaxStamina, player.WoundDown ? Color.gray : new Color(0.9f, 0.8f, 0.2f), null);
+            Bar(new Rect(Screen.width / 2 - 200, 20, 400, 18), dummy.Health / (float)Config.MaxHealth, new Color(0.8f, 0.15f, 0.15f), "Training Dummy (" + dummyBrain.Mode + ")  " + dummy.Health);
+
+            // Stance indicators over each fighter
+            StanceIndicator(player, playerView.transform.position + Vector3.up * 1.4f, 46f);
+            StanceIndicator(dummy, dummyView.transform.position + Vector3.up * 1.4f, 60f);
+
+            // Prompts
+            if (player.CounterReady(duel.Frame))
+                GUI.Label(new Rect(0, Screen.height * 0.62f, Screen.width, 40), "<color=#ffcc33>DODGE " + StanceUtil.CounterDodgeFor(player.CounterDirection).ToString().ToUpper() + " TO COUNTER!</color>", big);
+            if (player.ComboWindowOpen && player.ChainLength > 0)
+                GUI.Label(new Rect(0, Screen.height * 0.68f, Screen.width, 30), "<color=#ffffff>chain: " + ChainText() + "</color>", big);
+
+            // Event log
+            float y = Screen.height - 110;
+            for (int i = log.Count - 1; i >= 0; i--)
+            {
+                float age = Time.time - log[i].Time;
+                if (age > 5f) continue;
+                var c = log[i].Color; c.a = Mathf.Clamp01(1.5f - age / 4f);
+                GUI.color = c;
+                GUI.Label(new Rect(Screen.width - 520, y, 500, 24), log[i].Text, label);
+                GUI.color = Color.white;
+                y -= 22;
+            }
+
+            // State readout (useful while tuning)
+            GUI.Label(new Rect(20, Screen.height - 100, 600, 24),
+                "State " + player.State + "   stance " + player.Stance + "   guard " + player.GuardStance + (player.BlockHeld ? " (block)" : ""), small);
+
+            if (showHelp)
+            {
+                GUI.color = new Color(0, 0, 0, 0.6f);
+                GUI.DrawTexture(new Rect(14, 14, 380, 300), white);
+                GUI.color = Color.white;
+                GUI.Label(new Rect(24, 20, 370, 300),
+                    "<b>Machina Renaissance - Il Leone training</b>\n" +
+                    "Mouse flick / arrows: change stance (left, top, right)\n" +
+                    "Left click: light   Hold left click: heavy\n" +
+                    "Right click (hold): block   Tap just before impact: parry\n" +
+                    "Q: cancel a heavy early (feint)\n" +
+                    "Space + A / D / S: dodge left / right / back\n" +
+                    "W + Space: dash forward   WASD: move (locked on)\n" +
+                    "After a parry, dodge toward the attack: counter\n" +
+                    "Combo: Light, Light, Heavy (LLH) +50% if all land\n\n" +
+                    "1 Passive  2 Blocker  3 Attacker   R reset\n" +
+                    "F1 hide help   Esc free the mouse", small);
+            }
+        }
+
+        string ChainText()
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < player.ChainLength; i++)
+                sb.Append(player.ChainAt(i) == AttackKind.Light ? "L " : "H ");
+            return sb.ToString() + (player.ChainAllLanded ? "" : "(bonus lost)");
+        }
+
+        void Bar(Rect r, float fill, Color color, string text)
+        {
+            GUI.color = new Color(0, 0, 0, 0.6f);
+            GUI.DrawTexture(r, white);
+            GUI.color = color;
+            GUI.DrawTexture(new Rect(r.x + 2, r.y + 2, (r.width - 4) * Mathf.Clamp01(fill), r.height - 4), white);
+            GUI.color = Color.white;
+            if (text != null) GUI.Label(new Rect(r.x + 6, r.y - 22, r.width, 22), text, label);
+        }
+
+        void StanceIndicator(Fighter f, Vector3 world, float radius)
+        {
+            Vector3 sp = cam.WorldToScreenPoint(world);
+            if (sp.z < 0) return;
+            Vector2 c = new Vector2(sp.x, Screen.height - sp.y);
+
+            for (int i = 0; i < 3; i++)
+            {
+                var s = (Stance)i;
+                Color col = new Color(1f, 1f, 1f, 0.18f);
+                if (f.GuardStance == s) col = f.BlockHeld ? new Color(0.4f, 0.7f, 1f, 0.95f) : new Color(1f, 1f, 1f, 0.8f);
+                if (f.Stance == s && f.Stance != f.GuardStance) col = new Color(1f, 1f, 0.5f, 0.6f);
+                if (f.State == FighterState.Windup && f.CurrentAttack.Direction == s)
+                {
+                    if (f.CurrentAttack.Unblockable) col = new Color(1f, 0.5f, 0f, 1f);
+                    else col = f.DirectionLocked ? new Color(1f, 0.1f, 0.1f, 1f) : new Color(1f, 0.45f, 0.45f, 0.9f);
+                }
+                GUI.color = col;
+                Rect r;
+                if (s == Stance.Left) r = new Rect(c.x - radius - 8, c.y - 22, 10, 44);
+                else if (s == Stance.Right) r = new Rect(c.x + radius - 2, c.y - 22, 10, 44);
+                else r = new Rect(c.x - 22, c.y - radius - 8, 44, 10);
+                GUI.DrawTexture(r, white);
+            }
+            GUI.color = Color.white;
+        }
+    }
+}
