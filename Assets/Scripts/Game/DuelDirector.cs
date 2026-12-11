@@ -154,6 +154,8 @@ namespace Machina.Game
 
         void Update()
         {
+            if (LostStateAfterReload()) return;
+
             input.LockedOn = lockedOn;
             input.Poll(Time.deltaTime);
             HandleTrainingKeys();
@@ -168,6 +170,22 @@ namespace Machina.Game
                 accumulator -= Step;
                 SimulateFrame();
             }
+        }
+
+        /// <summary>
+        /// Editing a script during Play mode makes Unity reload scripts. The fighters, the duel and
+        /// the event wiring are plain C# objects Unity doesn't serialize, so they come back null and
+        /// every frame threw a NullReferenceException. They can't be rebuilt in place (the arena and
+        /// the fighter models are still in the scene), so stop cleanly and say what to do instead.
+        /// </summary>
+        bool LostStateAfterReload()
+        {
+            if (duel != null && player != null && dummy != null && playerView != null && dummyView != null) return false;
+            Debug.LogWarning("Machina: scripts were reloaded during Play mode, so the training duel lost its state and has stopped. " +
+                             "Exit and re-enter Play mode to continue. To avoid this, set Preferences > General > " +
+                             "Script Changes While Playing to \"Recompile After Finished Playing\".", this);
+            enabled = false;
+            return true;
         }
 
         void SimulateFrame()
@@ -444,7 +462,7 @@ namespace Machina.Game
 
         void OnGUI()
         {
-            if (duel == null) return;
+            if (!enabled || duel == null || player == null || dummy == null) return;
             if (white == null) { white = new Texture2D(1, 1); white.SetPixel(0, 0, Color.white); white.Apply(); }
             if (label == null)
             {
