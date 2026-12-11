@@ -16,7 +16,7 @@ namespace Machina.Combat
         public const int FramesPerSecond = 60;
 
         // Health and damage
-        public int MaxHealth = 150;           // Il Leone
+        public int MaxHealth = 300;           // Il Leone; Thomas 2026-12-11: 6 HUD segments of 50 (addendum v1 had 150)
         public int LightDamage = 12;
         public int HeavyDamage = 25;
         public int CounterDamage = 30;
