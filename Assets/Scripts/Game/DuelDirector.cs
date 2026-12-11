@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Machina.Game
 {
     /// <summary>
-    /// Runs the offline training duel: builds a placeholder arena, steps the deterministic
+    /// Runs the offline training duel: builds the training coliseum (<see cref="Arena.ArenaBuilder"/>), steps the deterministic
     /// <see cref="Duel"/> at a fixed 60 fps, moves the fighters, drives the camera and draws the HUD.
     /// Everything that decides who wins an exchange lives in Machina.Combat; this class only
     /// feeds it input and shows the result.
@@ -91,30 +91,7 @@ namespace Machina.Game
 
         void BuildArena()
         {
-            if (Object.FindAnyObjectByType<Light>() == null)
-            {
-                var sun = new GameObject("Sun").AddComponent<Light>();
-                sun.type = LightType.Directional;
-                sun.intensity = 1.1f;
-                sun.transform.rotation = Quaternion.Euler(50, -30, 0);
-            }
-
-            var floor = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            floor.name = "Arena Floor";
-            floor.transform.localScale = new Vector3(24f, 0.05f, 24f);
-            floor.transform.position = new Vector3(0, -0.05f, 0);
-            floor.GetComponent<Renderer>().material.color = new Color(0.76f, 0.66f, 0.48f); // sand
-
-            // A ring of pillars as a stand-in coliseum wall.
-            for (int i = 0; i < 16; i++)
-            {
-                float ang = i * Mathf.PI * 2f / 16f;
-                var pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                pillar.name = "Pillar";
-                pillar.transform.position = new Vector3(Mathf.Cos(ang) * 11f, 2f, Mathf.Sin(ang) * 11f);
-                pillar.transform.localScale = new Vector3(0.8f, 2f, 0.8f);
-                pillar.GetComponent<Renderer>().material.color = new Color(0.85f, 0.82f, 0.75f);
-            }
+            Arena.ArenaBuilder.Build();
 
             cam = Camera.main;
             if (cam == null)
@@ -126,8 +103,7 @@ namespace Machina.Game
             }
             combatCam = cam.GetComponent<CombatCamera>();
             if (combatCam == null) combatCam = cam.gameObject.AddComponent<CombatCamera>();
-            cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.45f, 0.6f, 0.8f);
+            Arena.ArenaBuilder.SetupAtmosphere(cam);
         }
 
         // ------------------------------------------------------------------ loop
@@ -218,7 +194,7 @@ namespace Machina.Game
             // Keep a minimum gap and stay inside the arena.
             Vector3 offset = next - target; offset.y = 0;
             if (offset.magnitude < MinDistance) next = target + offset.normalized * MinDistance;
-            if (next.magnitude > 9.5f) next = next.normalized * 9.5f;
+            if (next.magnitude > Arena.ArenaBuilder.PlayRadius) next = next.normalized * Arena.ArenaBuilder.PlayRadius;
             if (!lockedOn && move.sqrMagnitude > 0.01f)
                 p.rotation = Quaternion.Slerp(p.rotation, Quaternion.LookRotation(move), 1f - Mathf.Exp(-12f * Step));
             p.position = next;
