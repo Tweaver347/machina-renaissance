@@ -73,6 +73,9 @@ namespace Machina.Combat
         // Space (centimetres, so the core needs no floats)
         public int AttackRangeCm = 260;          // proto
 
+        // Team fights (2v2)
+        public bool FriendlyFire = false;        // D3 proposal: off for the MVP. When off, attacks on a teammate whiff
+
         // Training
         public int DefeatResetFrames = 120;      // proto
 

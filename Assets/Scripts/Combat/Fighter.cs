@@ -2,7 +2,7 @@ namespace Machina.Combat
 {
     /// <summary>
     /// One Automaton's combat state. Pure C#, whole numbers only, advanced one 60 fps frame at a
-    /// time by <see cref="Duel"/>. It never reads the clock or Unity, so the same inputs always give
+    /// time by a <see cref="CombatSim"/> (<see cref="Duel"/> or <see cref="TeamFight"/>). It never reads the clock or Unity, so the same inputs always give
     /// the same result, which is what a rollback simulation needs.
     /// </summary>
     public sealed class Fighter
@@ -66,7 +66,8 @@ namespace Machina.Combat
         // Dodge
         public DodgeDirection LastDodge { get; private set; }
 
-        internal Duel Duel;
+        /// <summary>The fight this fighter is in; raises its combat events.</summary>
+        internal CombatSim Sim;
 
         public Fighter(string name, CombatConfig config, ComboBook combos)
         {
@@ -205,7 +206,7 @@ namespace Machina.Combat
             };
             Enter(FighterState.Windup, windup);
             parryAttemptOpen = false;
-            if (Duel != null) Duel.RaiseAttackStarted(this, attack);
+            if (Sim != null) Sim.RaiseAttackStarted(this, attack);
             return true;
         }
 
@@ -225,10 +226,10 @@ namespace Machina.Combat
             };
             Enter(FighterState.Windup, attack.ImpactFrame);
             parryAttemptOpen = false;
-            if (Duel != null)
+            if (Sim != null)
             {
-                Duel.RaiseDodgeStarted(this, LastDodge, true);
-                Duel.RaiseAttackStarted(this, attack);
+                Sim.RaiseDodgeStarted(this, LastDodge, true);
+                Sim.RaiseAttackStarted(this, attack);
             }
         }
 
@@ -245,7 +246,7 @@ namespace Machina.Combat
             LastDodge = direction;
             Enter(FighterState.Dodging, Config.DodgeFrames);
             parryAttemptOpen = false;
-            if (Duel != null) Duel.RaiseDodgeStarted(this, direction, false);
+            if (Sim != null) Sim.RaiseDodgeStarted(this, direction, false);
             return true;
         }
 
@@ -256,7 +257,7 @@ namespace Machina.Combat
             SpendStamina(Config.FeintStamina, frame);
             chainLength = 0;
             Enter(FighterState.FeintRecovery, Config.FeintRecoveryFrames);
-            if (Duel != null) Duel.RaiseFeinted(this);
+            if (Sim != null) Sim.RaiseFeinted(this);
             return true;
         }
 
@@ -315,12 +316,12 @@ namespace Machina.Combat
                     WoundDown = true;
                     woundDownUntil = frame + Config.WoundDownFrames;
                     nextBlockBreaks = true;
-                    if (Duel != null) Duel.RaiseWoundDown(this);
+                    if (Sim != null) Sim.RaiseWoundDown(this);
                 }
             }
         }
 
-        // ------------------------------------------------------------------ hit resolution (called by Duel)
+        // ------------------------------------------------------------------ hit resolution (called by CombatSim)
 
         /// <summary>Did a block press land inside the parry window for an attack of this kind?</summary>
         internal bool ParriesNow(AttackKind kind, int frame)
