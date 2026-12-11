@@ -29,7 +29,7 @@ All character art is original and was generated with Meshy (text to 3D, auto-rig
 | Dodge left / right / back / forward | StandDodge (mirrored) / StandDodge / StepBack / RollDodge | |
 | Hit / parried stagger / guard break / defeated | HitReaction / HitReactionWaist / HitReaction (slow) / KnockDown | |
 | Locked-on footwork (legs only) | WalkForward / WalkBack / GuardStrafeLeft (+ mirrored for right) | GuardStrafeLeft made with Meshy text-to-motion, trimmed to its steady part |
-| Free movement (full body) | RelaxedIdle / Walk / Run / Sprint | blended by ground speed; Shift sprints |
+| Free movement (full body) | MechIdle / MechWalk / MechRun (sprint = MechRun faster) | heavy flat-footed mech clips from Meshy text-to-motion, blended by ground speed; Shift sprints |
 
 Start, Impact and End were measured from each clip's sword-hand speed. Tune them in the moveset asset's inspector. Sword-arm clips are never mirrored, because mirroring would move the sword into the left hand.
 

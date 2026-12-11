@@ -319,10 +319,14 @@ namespace Machina.Game
             Vector3 pos = transform.position;
             Vector3 velocity = dt > 0f ? (pos - lastPosition) / dt : Vector3.zero;
             lastPosition = pos;
-            Vector3 local = transform.InverseTransformDirection(velocity);
+            // Measure in the fighter's own frame (the root), not the model's: the model carries
+            // an import yaw correction that would leak forward motion into strafes.
+            Transform frame = view != null ? view.transform : transform;
+            Vector3 local = frame.InverseTransformDirection(velocity);
             local.y = 0f;
-            // Smooth a little: positions step at the 60 Hz sim rate, frames don't.
-            localVelocity = Vector3.Lerp(localVelocity, local, 1f - Mathf.Exp(-15f * dt));
+            // Smooth: positions step at the 60 Hz sim rate while frames don't, which made the
+            // blend flicker at a steady run.
+            localVelocity = Vector3.Lerp(localVelocity, local, 1f - Mathf.Exp(-6f * dt));
             return localVelocity.magnitude;
         }
 
@@ -350,7 +354,8 @@ namespace Machina.Game
             for (int i = 1; i < 4; i++)
             {
                 if (w[i] <= 0f || !freeMoves[i].IsSet) continue;
-                rate += w[i] * (speed / Mathf.Max(0.1f, speeds[i])) / Mathf.Max(0.2f, freeMoves[i].Length);
+                // Each clip keeps its own step cadence (Move.Speed); ground speed only picks the blend.
+                rate += w[i] * freeMoves[i].Speed / Mathf.Max(0.2f, freeMoves[i].Length);
                 total += w[i];
             }
             if (total > 0f) freePhase = Mathf.Repeat(freePhase + dt * set.StrideRate * rate / total, 1f);
@@ -359,7 +364,7 @@ namespace Machina.Game
             {
                 if (!freeClips[i].IsValid()) continue;
                 free.SetInputWeight(i, w[i]);
-                float phase = i == 0 ? Mathf.Repeat(Time.time / Mathf.Max(0.2f, freeMoves[0].Length), 1f) : freePhase;
+                float phase = i == 0 ? Mathf.Repeat(Time.time * freeMoves[0].Speed / Mathf.Max(0.2f, freeMoves[0].Length), 1f) : freePhase;
                 freeClips[i].SetTime(phase * freeMoves[i].Length);
             }
         }

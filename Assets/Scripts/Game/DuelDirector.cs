@@ -17,8 +17,8 @@ namespace Machina.Game
 
         [Header("Movement (placeholder values)")]
         public float WalkSpeed = 1.2f;         // locked-on guarded strafe: slow and deliberate
-        public float RunSpeed = 3.6f;          // unlocked run (a heavy automaton, not a sprinter)
-        public float SprintSpeed = 5.5f;       // unlocked, holding Left Shift / left stick click
+        public float RunSpeed = 3f;            // unlocked run (a heavy automaton, not a sprinter)
+        public float SprintSpeed = 4.5f;       // unlocked, holding Left Shift / left stick click
 
         [Header("Weight (these are clockwork mechs)")]
         public float Acceleration = 4.5f;      // m/s² to get the bulk moving

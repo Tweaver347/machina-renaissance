@@ -19,13 +19,18 @@ namespace Machina.EditorTools
         static readonly HashSet<string> Looping = new HashSet<string>
         {
             "CombatIdle", "WalkForward", "WalkBack", "StrafeLeft", "StrafeRight",
-            "RelaxedIdle", "Walk", "Run", "Sprint", "GuardStrafeLeft"
+            "RelaxedIdle", "Walk", "Run", "Sprint", "GuardStrafeLeft",
+            "MechIdle", "MechWalk", "MechRun"
         };
 
         /// <summary>Part of a clip to keep, as fractions of its length (cuts a start-up and stop).</summary>
         static readonly Dictionary<string, Vector2> Trim = new Dictionary<string, Vector2>
         {
             { "GuardStrafeLeft", new Vector2(0.225f, 0.84f) },
+            // Mech locomotion (Meshy text-to-motion): ranges where the pose loops cleanly.
+            { "MechIdle", new Vector2(0.151f, 0.975f) },
+            { "MechWalk", new Vector2(0.151f, 0.807f) },
+            { "MechRun", new Vector2(0.286f, 0.899f) },
         };
 
         /// <summary>Clips that also get a left/right mirrored copy named "Clip_Mirror".</summary>

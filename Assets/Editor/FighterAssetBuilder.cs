@@ -16,7 +16,7 @@ namespace Machina.EditorTools
     public static class FighterAssetBuilder
     {
         /// <summary>Bump when the clip mapping changes so existing assets rebuild on the next open.</summary>
-        const int Version = 3;
+        const int Version = 4;
         const string OutDir = "Assets/Resources/Fighters";
         const string ClipDir = "Assets/Art/Characters/IlLeone/Animations";
         const string LeoneModel = "Assets/Art/Characters/IlLeone/IlLeone.fbx";
@@ -32,7 +32,7 @@ namespace Machina.EditorTools
                 if (existing != null && existing.BuildVersion >= Version) return;
                 var clips = LoadClips();
                 // Wait until the newest clips have imported; the next reload tries again.
-                if (clips.ContainsKey("RelaxedIdle") && clips.ContainsKey("GuardStrafeLeft_Mirror")) Build();
+                if (clips.ContainsKey("MechRun") && clips.ContainsKey("GuardStrafeLeft_Mirror")) Build();
             };
         }
 
@@ -131,14 +131,17 @@ namespace Machina.EditorTools
             s.WalkRight = M(c, "GuardStrafeLeft_Mirror");  // legs only, so mirroring is safe
             s.WalkSpeed = 1f;
 
-            s.FreeIdle = M(c, "RelaxedIdle");
-            s.FreeWalk = M(c, "Walk");
-            s.FreeRun = M(c, "Run");
-            s.FreeSprint = M(c, "Sprint");
-            s.FreeWalkSpeed = 1.2f;   // match DuelDirector's ground speeds
-            s.FreeRunSpeed = 3.6f;
-            s.FreeSprintSpeed = 5.5f;
-            s.StrideRate = 0.8f;      // slower, longer strides read as heavy
+            // Heavy, flat-footed mech locomotion made with Meshy text-to-motion. Speed is the
+            // clip's playback rate (its step cadence); the Free*Speed values are the ground
+            // speeds where each clip takes over and must match DuelDirector's.
+            s.FreeIdle = M(c, "MechIdle");
+            s.FreeWalk = M(c, "MechWalk", speed: 2.2f);
+            s.FreeRun = M(c, "MechRun", speed: 2.2f);
+            s.FreeSprint = M(c, "MechRun", speed: 3f);
+            s.FreeWalkSpeed = 1f;
+            s.FreeRunSpeed = 3f;
+            s.FreeSprintSpeed = 4.5f;
+            s.StrideRate = 1f;
             return s;
         }
     }
