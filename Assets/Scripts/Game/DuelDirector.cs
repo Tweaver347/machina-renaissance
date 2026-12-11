@@ -16,8 +16,9 @@ namespace Machina.Game
         public DummyMode StartMode = DummyMode.Attacker;
 
         [Header("Movement (placeholder values)")]
-        public float WalkSpeed = 3f;           // locked-on walk
+        public float WalkSpeed = 1.6f;         // locked-on guarded strafe: slow and deliberate
         public float RunSpeed = 5f;            // addendum: unlocked run
+        public float SprintSpeed = 8f;         // unlocked, holding Left Shift / left stick click
         public float LockOnRange = 15f;        // how far away an enemy can be locked on to
         public float LockedPlayerOpacity = 0.4f;
         public float MinDistance = 1.3f;
@@ -156,6 +157,7 @@ namespace Machina.Game
             }
             combatCam.LockedOn = lockedOn;
             playerView.SetOpacity(lockedOn ? LockedPlayerOpacity : 1f);
+            playerView.LockedOn = lockedOn;
         }
 
         void MovePlayer()
@@ -173,7 +175,7 @@ namespace Machina.Game
                 return;
             }
 
-            float baseSpeed = lockedOn ? WalkSpeed : RunSpeed;
+            float baseSpeed = lockedOn ? WalkSpeed : (input.SprintHeld ? SprintSpeed : RunSpeed);
             float speed;
             switch (player.State)
             {
@@ -446,7 +448,7 @@ namespace Machina.Game
                     "After a parry, dodge toward the attack: counter\n" +
                     "Combo: Light, Light, Heavy (LLH) +50% if all land\n\n" +
                     "<b>Camera</b>  Tab / middle click: lock on or off\n" +
-                    "Free: mouse looks around, WASD runs. Attack or block locks on\n" +
+                    "Free: mouse looks around, WASD runs, Shift sprints. Attack or block locks on\n" +
                     "Locked: mouse sets stance, hold Alt to look around\n" +
                     "Scroll: zoom\n\n" +
                     "<b>Reading the reticle</b>\n" +

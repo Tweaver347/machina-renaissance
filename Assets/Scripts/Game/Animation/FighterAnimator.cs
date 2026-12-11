@@ -24,10 +24,14 @@ namespace Machina.Game
         PlayableGraph graph;
         AnimationMixerPlayable body;   // input 0 = current move, input 1 = the move we fade from
         AnimationMixerPlayable legs;   // walk forward, back, left, right
+        AnimationMixerPlayable free;   // not locked on: idle, walk, run, sprint (full body)
         AnimationLayerMixerPlayable layers;
         AnimationClipPlayable current, previous;
         readonly AnimationClipPlayable[] walk = new AnimationClipPlayable[4];
         readonly Move[] walkMoves = new Move[4];
+        readonly AnimationClipPlayable[] freeClips = new AnimationClipPlayable[4];
+        readonly Move[] freeMoves = new Move[4];
+        float freePhase, freeWeight;
 
         Move currentMove;
         float currentTime;      // normalized
@@ -55,7 +59,7 @@ namespace Machina.Game
             graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
             var output = AnimationPlayableOutput.Create(graph, "Fighter", animator);
 
-            layers = AnimationLayerMixerPlayable.Create(graph, 2);
+            layers = AnimationLayerMixerPlayable.Create(graph, 3);
             output.SetSourcePlayable(layers);
 
             body = AnimationMixerPlayable.Create(graph, 2);
@@ -75,6 +79,20 @@ namespace Machina.Game
                 walk[i].SetApplyFootIK(true);
                 walk[i].SetSpeed(0);
                 graph.Connect(walk[i], 0, legs, i);
+            }
+
+            free = AnimationMixerPlayable.Create(graph, 4);
+            graph.Connect(free, 0, layers, 2);
+            layers.SetInputWeight(2, 0f);
+            freeMoves[0] = set.FreeIdle; freeMoves[1] = set.FreeWalk;
+            freeMoves[2] = set.FreeRun; freeMoves[3] = set.FreeSprint;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!freeMoves[i].IsSet) continue;
+                freeClips[i] = AnimationClipPlayable.Create(graph, freeMoves[i].Clip);
+                freeClips[i].SetApplyFootIK(true);
+                freeClips[i].SetSpeed(0);
+                graph.Connect(freeClips[i], 0, free, i);
             }
 
             graph.Play();
@@ -124,6 +142,9 @@ namespace Machina.Game
             float t;
             bool allowLegs;
             Choose(dt, out move, out t, out allowLegs);
+            // Not locked on and free to move: relaxed full-body locomotion instead of the guard.
+            bool freeMode = allowLegs && view != null && !view.LockedOn && set.FreeIdle.IsSet;
+            if (freeMode) allowLegs = false;
 
             if (move != null && move.IsSet)
             {
@@ -138,7 +159,9 @@ namespace Machina.Game
             body.SetInputWeight(0, fade);
             body.SetInputWeight(1, previous.IsValid() ? 1f - fade : 0f);
 
-            UpdateLegs(dt, allowLegs);
+            float speed = MeasureSpeed(dt);
+            UpdateLegs(dt, allowLegs, speed);
+            UpdateFree(dt, freeMode, speed);
             graph.Evaluate(0f);
         }
 
@@ -289,14 +312,61 @@ namespace Machina.Game
             }
         }
 
-        void UpdateLegs(float dt, bool allowLegs)
+        Vector3 localVelocity;
+
+        float MeasureSpeed(float dt)
         {
             Vector3 pos = transform.position;
             Vector3 velocity = dt > 0f ? (pos - lastPosition) / dt : Vector3.zero;
             lastPosition = pos;
             Vector3 local = transform.InverseTransformDirection(velocity);
             local.y = 0f;
-            float speed = local.magnitude;
+            // Smooth a little: positions step at the 60 Hz sim rate, frames don't.
+            localVelocity = Vector3.Lerp(localVelocity, local, 1f - Mathf.Exp(-15f * dt));
+            return localVelocity.magnitude;
+        }
+
+        /// <summary>Idle → walk → run → sprint by ground speed, all clips sharing one phase so feet stay in step.</summary>
+        void UpdateFree(float dt, bool freeMode, float speed)
+        {
+            freeWeight = Mathf.MoveTowards(freeWeight, freeMode ? 1f : 0f, dt * 8f);
+            layers.SetInputWeight(2, freeWeight);
+            if (freeWeight <= 0f) return;
+
+            float[] speeds = { 0f, set.FreeWalkSpeed, set.FreeRunSpeed, set.FreeSprintSpeed };
+            float[] w = new float[4];
+            int lo = 0;
+            while (lo < 3 && speed > speeds[lo + 1]) lo++;
+            if (lo == 3) w[3] = 1f;
+            else
+            {
+                float k = Mathf.InverseLerp(speeds[lo], speeds[lo + 1], speed);
+                w[lo] = 1f - k;
+                w[lo + 1] = k;
+            }
+
+            // Phase rate: the moving clips' cycles, scaled so stride matches ground speed.
+            float rate = 0f, total = 0f;
+            for (int i = 1; i < 4; i++)
+            {
+                if (w[i] <= 0f || !freeMoves[i].IsSet) continue;
+                rate += w[i] * (speed / Mathf.Max(0.1f, speeds[i])) / Mathf.Max(0.2f, freeMoves[i].Length);
+                total += w[i];
+            }
+            if (total > 0f) freePhase = Mathf.Repeat(freePhase + dt * rate / total, 1f);
+
+            for (int i = 0; i < 4; i++)
+            {
+                if (!freeClips[i].IsValid()) continue;
+                free.SetInputWeight(i, w[i]);
+                float phase = i == 0 ? Mathf.Repeat(Time.time / Mathf.Max(0.2f, freeMoves[0].Length), 1f) : freePhase;
+                freeClips[i].SetTime(phase * freeMoves[i].Length);
+            }
+        }
+
+        void UpdateLegs(float dt, bool allowLegs, float speed)
+        {
+            Vector3 local = localVelocity;
 
             float target = allowLegs ? Mathf.Clamp01(speed / 0.4f) : 0f;
             walkWeight = Mathf.MoveTowards(walkWeight, target, dt * 6f);

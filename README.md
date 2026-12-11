@@ -19,7 +19,7 @@ prototype**: Il Leone (da Vinci's Automaton) against a training dummy, with plac
 | Mouse and keyboard | Gamepad | Action |
 |---|---|---|
 | Tab or middle click | Right stick click | Lock on / release (attacking or blocking also locks on) |
-| Mouse (free) | Right stick (free) | Look around while not locked on; WASD runs relative to the camera |
+| Mouse (free) | Right stick (free) | Look around while not locked on; WASD runs relative to the camera, Left Shift (left stick click) sprints |
 | Hold Left Alt (locked) | | Look around without changing stance |
 | Scroll wheel | | Zoom the camera |
 | Mouse flick or arrow keys (locked) | D-pad or right stick (locked) | Change stance (left, top, right) |
