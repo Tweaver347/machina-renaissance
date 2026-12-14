@@ -1,0 +1,18 @@
+name: Combat core tests
+
+# Compiles the Unity-free combat core and runs its EditMode tests with plain .NET.
+# The Unity view layer (Assets/Scripts/Game) is not covered here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet test Tools/CoreTests --logger "console;verbosity=normal"

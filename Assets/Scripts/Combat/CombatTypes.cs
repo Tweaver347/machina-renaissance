@@ -47,6 +47,11 @@ namespace Machina.Combat
         public bool Cancel;
         public bool Dodge;
         public DodgeDirection DodgeDirection;
+        /// <summary>
+        /// Team fights only: 0 keeps the current target, n switches the target to slot n - 1.
+        /// Lock-on choice is an input so every peer agrees on it under rollback. Ignored by Duel.
+        /// </summary>
+        public int Retarget;
     }
 
     public struct AttackInfo
